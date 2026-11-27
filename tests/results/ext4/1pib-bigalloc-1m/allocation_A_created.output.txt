@@ -1,0 +1,2 @@
+<case>/disk.data size=1125899906842624 blocks512=0
+<case>/disk.map size=274877906944 blocks512=0

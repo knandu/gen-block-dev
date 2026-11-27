@@ -1,0 +1,132 @@
+$ uname -a
+Linux <redacted-host> 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+
+exit_status=0
+
+$ cat /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=noble
+LOGO=ubuntu-logo
+
+exit_status=0
+
+$ mke2fs -V
+mke2fs 1.47.0 (5-Feb-2023)
+	Using EXT2FS Library version 1.47.0
+
+exit_status=0
+
+$ mkfs.ext4 -V
+mke2fs 1.47.0 (5-Feb-2023)
+	Using EXT2FS Library version 1.47.0
+
+exit_status=0
+
+$ e2fsck -V
+e2fsck 1.47.0 (5-Feb-2023)
+	Using EXT2FS Library version 1.47.0, 5-Feb-2023
+
+exit_status=0
+
+$ nproc
+16
+
+exit_status=0
+
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:            62Gi       1.4Gi        59Gi       4.0Mi       2.3Gi        61Gi
+Swap:             0B          0B          0B
+
+exit_status=0
+
+$ lsblk -o NAME,SIZE,TYPE,FSTYPE
+NAME     SIZE TYPE FSTYPE
+loop0    160G loop xfs
+sda      500G disk 
+├─sda1   499G part ext4
+├─sda14    4M part 
+├─sda15  106M part vfat
+└─sda16  913M part ext4
+sdb       64M disk 
+└─sdb1  62.9M part vfat
+
+exit_status=0
+
+$ df -T <storage>
+Filesystem     Type 1K-blocks    Used Available Use% Mounted on
+/dev/sda1      ext4 506771172 3156104 503598684   1% /
+
+exit_status=0
+
+$ lscpu
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           48 bits physical, 48 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  16
+On-line CPU(s) list:                     0-15
+Vendor ID:                               AuthenticAMD
+BIOS Vendor ID:                          AMD
+Model name:                              AMD EPYC 9224 24-Core Processor
+BIOS Model name:                         AMD EPYC 9224 24-Core Processor                 None CPU @ 2.5GHz
+BIOS CPU family:                         107
+CPU family:                              25
+Model:                                   17
+Thread(s) per core:                      2
+Core(s) per socket:                      8
+Socket(s):                               1
+Stepping:                                1
+BogoMIPS:                                5000.01
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext ssbd ibrs ibpb stibp vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves user_shstk avx512_bf16 clzero xsaveerptr rdpru amd_ibpb_ret arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload avx512vbmi umip avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid fsrm
+Virtualization:                          AMD-V
+Hypervisor vendor:                       Microsoft
+Virtualization type:                     full
+L1d cache:                               256 KiB (8 instances)
+L1i cache:                               256 KiB (8 instances)
+L2 cache:                                8 MiB (8 instances)
+L3 cache:                                32 MiB (2 instances)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-15
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Indirect target selection: Not affected
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Not affected
+Vulnerability Mds:                       Not affected
+Vulnerability Meltdown:                  Not affected
+Vulnerability Mmio stale data:           Not affected
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Not affected
+Vulnerability Spec rstack overflow:      Vulnerable: Safe RET, no microcode
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; Retpolines; IBPB conditional; IBRS_FW; STIBP always-on; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Mitigation; Clear CPU buffers
+Vulnerability Tsx async abort:           Not affected
+Vulnerability Vmscape:                   Not affected
+
+exit_status=0
+
+$ mkfs.xfs -V
+mkfs.xfs version 6.6.0
+
+exit_status=0
+
+$ dpkg-query -W e2fsprogs liburing-dev time xfsprogs
+e2fsprogs	1.47.0-2.4~exp1ubuntu4.1
+liburing-dev:amd64	2.5-1build1
+time	1.9-0.2build1
+xfsprogs	6.6.0-1ubuntu2.1
+
+exit_status=0

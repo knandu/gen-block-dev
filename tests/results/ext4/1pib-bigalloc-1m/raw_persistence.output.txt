@@ -1,0 +1,1 @@
+WRITTEN/ZERO/generated persistence across stop/start passed; raw blocks reset

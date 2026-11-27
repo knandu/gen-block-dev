@@ -1,0 +1,2 @@
+256T	<case>/disk.data
+64G	<case>/disk.map

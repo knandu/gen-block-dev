@@ -41,6 +41,8 @@ if(BUILD_TESTING)
     add_test(NAME engine COMMAND engine_tests)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.py $<TARGET_FILE:genblock>)
+    add_test(NAME capacity_harness COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_capacity_test.py)
     if(GENBLOCK_PRIVILEGED_TESTS)
         if(NOT GENBLOCK_WITH_UBLK)
             message(FATAL_ERROR "Privileged tests require GENBLOCK_WITH_UBLK=ON")

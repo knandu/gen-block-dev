@@ -1,0 +1,867 @@
+{
+  "capacity_bytes": 1125899906842624,
+  "device_block_size": 4096,
+  "logical_block_count": 274877906944,
+  "expected_map_apparent_bytes": 274877906944,
+  "geometry": "normal",
+  "inode_ratio_bytes": 4194304,
+  "filesystem_block_size": 4096,
+  "cluster_size": 4096,
+  "mount_options": "noinit_itable",
+  "memory_limit_bytes": 51539607552,
+  "physical_limit_bytes": 137438953472,
+  "stages": {
+    "create": {
+      "command": [
+        "<genblock>",
+        "create",
+        "<case>/disk.conf",
+        "1125899906842624",
+        "--block-size",
+        "4096",
+        "--seed",
+        "42",
+        "--data",
+        "<case>/disk.data",
+        "--map",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.00772900297306478,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 61,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 4224,
+      "time_exit_status": 0
+    },
+    "allocation_A_created": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.0037192500894889235,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 205,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_A_created": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.0034067900851368904,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 145,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_A_created": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003361069015227258,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "start": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "expose",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.04616115405224264,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 31,
+      "user_seconds": 0.03,
+      "system_seconds": 0.01,
+      "max_rss_kib": 20352,
+      "time_exit_status": 0
+    },
+    "raw_semantics": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "semantics",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.05756808305159211,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 58,
+      "user_seconds": 0.03,
+      "system_seconds": 0.01,
+      "max_rss_kib": 20096,
+      "time_exit_status": 0
+    },
+    "raw_stop": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "shutdown",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.17384874692652375,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 39,
+      "user_seconds": 0.03,
+      "system_seconds": 0.01,
+      "max_rss_kib": 20096,
+      "time_exit_status": 0
+    },
+    "raw_restart": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "expose",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.04561145603656769,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 31,
+      "user_seconds": 0.02,
+      "system_seconds": 0.01,
+      "max_rss_kib": 20224,
+      "time_exit_status": 0
+    },
+    "raw_persistence": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "persistence",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.05005021207034588,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 78,
+      "user_seconds": 0.03,
+      "system_seconds": 0.0,
+      "max_rss_kib": 20096,
+      "time_exit_status": 0
+    },
+    "mkfs_dry_run": {
+      "command": [
+        "mkfs.ext4",
+        "-F",
+        "-b",
+        "4096",
+        "-i",
+        "4194304",
+        "-O",
+        "64bit,meta_bg,^resize_inode",
+        "-E",
+        "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+        "-n",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 1.0688886569114402,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 533,
+      "user_seconds": 0.8,
+      "system_seconds": 0.25,
+      "max_rss_kib": 545664,
+      "time_exit_status": 0
+    },
+    "mkfs": {
+      "command": [
+        "mkfs.ext4",
+        "-F",
+        "-b",
+        "4096",
+        "-i",
+        "4194304",
+        "-O",
+        "64bit,meta_bg,^resize_inode",
+        "-E",
+        "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+        "-q",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 98.11393556394614,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 9.68,
+      "system_seconds": 7.87,
+      "max_rss_kib": 563968,
+      "time_exit_status": 0
+    },
+    "allocation_B_mkfs": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.004097122931852937,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 217,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_B_mkfs": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003434368991293013,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_B_mkfs": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.00341957900673151,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "filefrag_B": {
+      "command": [
+        "filefrag",
+        "-v",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 1.2416757070459425,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 123469945,
+      "user_seconds": 0.41,
+      "system_seconds": 0.82,
+      "max_rss_kib": 2048,
+      "time_exit_status": 0
+    },
+    "geometry": {
+      "command": [
+        "dumpe2fs",
+        "-h",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 0.00511186895892024,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 30,
+      "output_bytes": 2049,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2944,
+      "time_exit_status": 0
+    },
+    "mount": {
+      "command": [
+        "mount",
+        "-t",
+        "ext4",
+        "-o",
+        "noinit_itable",
+        "/dev/ublkb0",
+        "<case>/mount"
+      ],
+      "wall_seconds": 9.789404287934303,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 9.44,
+      "max_rss_kib": 2944,
+      "time_exit_status": 0
+    },
+    "allocation_C_first_mount": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003986467025242746,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 217,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_C_first_mount": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003383849048987031,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_C_first_mount": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003408989985473454,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "df": {
+      "command": [
+        "df",
+        "-B1",
+        "-T",
+        "<case>/mount"
+      ],
+      "wall_seconds": 0.003445159993134439,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 30,
+      "output_bytes": 208,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2304,
+      "time_exit_status": 0
+    },
+    "file_write": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "write_files",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.25720244506374,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 57,
+      "user_seconds": 0.03,
+      "system_seconds": 0.05,
+      "max_rss_kib": 20096,
+      "time_exit_status": 0
+    },
+    "allocation_D_file_write": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003944332012906671,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 217,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_D_file_write": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.0034169399878010154,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_D_file_write": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.0034724989673122764,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "file_read": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "read_files",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.08676785603165627,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 105,
+      "user_seconds": 0.06,
+      "system_seconds": 0.01,
+      "max_rss_kib": 22348,
+      "time_exit_status": 0
+    },
+    "unmount": {
+      "command": [
+        "umount",
+        "<case>/mount"
+      ],
+      "wall_seconds": 1.5405467730015516,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 1.5,
+      "max_rss_kib": 2688,
+      "time_exit_status": 0
+    },
+    "allocation_E_unmount": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.004367394023574889,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 217,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_E_unmount": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.0035236600087955594,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_E_unmount": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003526989952661097,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "remount": {
+      "command": [
+        "mount",
+        "-t",
+        "ext4",
+        "-o",
+        "noinit_itable",
+        "/dev/ublkb0",
+        "<case>/mount"
+      ],
+      "wall_seconds": 9.7851713829441,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 9.45,
+      "max_rss_kib": 2816,
+      "time_exit_status": 0
+    },
+    "read_after_remount": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "read_files",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.12675663002301008,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 105,
+      "user_seconds": 0.06,
+      "system_seconds": 0.03,
+      "max_rss_kib": 22348,
+      "time_exit_status": 0
+    },
+    "allocation_F_remount_read": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003934351960197091,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 217,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_F_remount_read": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003407308948226273,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_F_remount_read": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003378538996912539,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "final_unmount": {
+      "command": [
+        "umount",
+        "<case>/mount"
+      ],
+      "wall_seconds": 1.5325746349990368,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 1.5,
+      "max_rss_kib": 2688,
+      "time_exit_status": 0
+    },
+    "e2fsck": {
+      "command": [
+        "e2fsck",
+        "-fn",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 84.63635029504076,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 180,
+      "output_bytes": 308,
+      "user_seconds": 79.9,
+      "system_seconds": 47.22,
+      "max_rss_kib": 825724,
+      "time_exit_status": 0
+    },
+    "allocation_G_fsck": {
+      "command": [
+        "stat",
+        "-c",
+        "%n size=%s blocks512=%b",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.004147942992858589,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 217,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2432,
+      "time_exit_status": 0
+    },
+    "du_G_fsck": {
+      "command": [
+        "du",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.0034916599979624152,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "du_apparent_G_fsck": {
+      "command": [
+        "du",
+        "--apparent-size",
+        "-h",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.003391759004443884,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 151,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2176,
+      "time_exit_status": 0
+    },
+    "filefrag_G": {
+      "command": [
+        "filefrag",
+        "-v",
+        "<case>/disk.data",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 1.2454113810090348,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 20,
+      "output_bytes": 123470417,
+      "user_seconds": 0.39,
+      "system_seconds": 0.84,
+      "max_rss_kib": 2048,
+      "time_exit_status": 0
+    },
+    "shutdown": {
+      "command": [
+        "/usr/bin/python3",
+        "<harness>",
+        "--_action",
+        "shutdown",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.12477650598157197,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 39,
+      "user_seconds": 0.03,
+      "system_seconds": 0.01,
+      "max_rss_kib": 20224,
+      "time_exit_status": 0
+    }
+  },
+  "checkpoints": {
+    "A_created": {
+      "allocation_sync_wall_seconds": 0.00021468102931976318,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 0
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 0
+      }
+    },
+    "B_mkfs": {
+      "allocation_sync_wall_seconds": 0.00092889997176826,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 3771199488
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 3234246656
+      }
+    },
+    "C_first_mount": {
+      "allocation_sync_wall_seconds": 0.0012457669945433736,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 3771199488
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 3234246656
+      }
+    },
+    "D_file_write": {
+      "allocation_sync_wall_seconds": 0.00025777099654078484,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 3838386176
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 3234271232
+      }
+    },
+    "E_unmount": {
+      "allocation_sync_wall_seconds": 0.000945095089264214,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 3838402560
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 3234271232
+      }
+    },
+    "F_remount_read": {
+      "allocation_sync_wall_seconds": 0.0010564059484750032,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 3838402560
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 3234271232
+      }
+    },
+    "G_fsck": {
+      "allocation_sync_wall_seconds": 0.00035209208726882935,
+      "backing": {
+        "apparent_bytes": 1125899906842624,
+        "physical_bytes": 3838402560
+      },
+      "map": {
+        "apparent_bytes": 274877906944,
+        "physical_bytes": 3234271232
+      }
+    }
+  },
+  "usable": true,
+  "outcome": "passed",
+  "cleanup_ok": true
+}

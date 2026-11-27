@@ -1,0 +1,5 @@
+suite_exit=0
+owned_mount_absent=true
+owned_loop_detached=true
+container_removed=true
+ublk_inventory_empty=true

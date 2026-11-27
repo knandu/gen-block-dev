@@ -1,0 +1,2 @@
+0	<case>/disk.data
+0	<case>/disk.map

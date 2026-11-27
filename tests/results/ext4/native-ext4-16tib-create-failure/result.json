@@ -1,0 +1,75 @@
+{
+  "capacity_bytes": 17592186044416,
+  "device_block_size": 4096,
+  "logical_block_count": 4294967296,
+  "expected_map_apparent_bytes": 4294967296,
+  "geometry": "normal",
+  "inode_ratio_bytes": 4194304,
+  "filesystem_block_size": 4096,
+  "cluster_size": 4096,
+  "mount_options": "noinit_itable",
+  "memory_limit_bytes": 51539607552,
+  "physical_limit_bytes": 137438953472,
+  "stages": {
+    "create": {
+      "command": [
+        "<storage>/build/genblock",
+        "create",
+        "<case>/disk.conf",
+        "17592186044416",
+        "--block-size",
+        "4096",
+        "--seed",
+        "42",
+        "--data",
+        "<case>/disk.data",
+        "--map",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.004632995929569006,
+      "exit_status": 1,
+      "status": "failed",
+      "timeout_seconds": 300,
+      "output_bytes": 85,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 4480,
+      "time_exit_status": 1
+    },
+    "shutdown": {
+      "command": [
+        "/usr/bin/python3",
+        "<storage>/tests/ext4_capacity.py",
+        "--_action",
+        "shutdown",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.04024086694698781,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 39,
+      "user_seconds": 0.03,
+      "system_seconds": 0.0,
+      "max_rss_kib": 20096,
+      "time_exit_status": 0
+    }
+  },
+  "checkpoints": {
+    "failure": {
+      "backing": {
+        "exists": false,
+        "physical_bytes": 0
+      },
+      "map": {
+        "exists": false,
+        "physical_bytes": 0
+      }
+    }
+  },
+  "usable": false,
+  "outcome": "failed_failed",
+  "error": "create: failed (exit 1)",
+  "cleanup_ok": true
+}

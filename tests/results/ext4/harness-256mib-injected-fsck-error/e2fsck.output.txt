@@ -1,0 +1,1 @@
+Intentional harness test: injected e2fsck exit 7; no check performed.

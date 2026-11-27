@@ -1,0 +1,62 @@
+Start testing: Nov 26 02:12 UTC
+----------------------------------------------------------
+1/3 Testing: engine
+1/3 Test: engine
+Command: "<experiment>/build/engine_tests"
+Directory: <experiment>/build
+"engine" start time: Nov 26 02:12 UTC
+Output:
+----------------------------------------------------------
+PASS generated
+  backing sectors before/after discard: 8/0
+PASS written/zero/discard
+PASS dictionaries
+PASS sparse/ranges
+PASS errors/locking
+PASS request boundary
+PASS failed write ordering
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"engine" end time: Nov 26 02:12 UTC
+"engine" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/3 Testing: cli
+2/3 Test: cli
+Command: "/usr/bin/python3" "<experiment>/tests/cli_test.py" "<experiment>/build/genblock"
+Directory: <experiment>/build
+"cli" start time: Nov 26 02:12 UTC
+Output:
+----------------------------------------------------------
+PASS CLI lifecycle, range validation, dictionaries, and restart
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"cli" end time: Nov 26 02:12 UTC
+"cli" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/3 Testing: capacity_harness
+3/3 Test: capacity_harness
+Command: "/usr/bin/python3" "<experiment>/tests/ext4_capacity_test.py"
+Directory: <experiment>/build
+"capacity_harness" start time: Nov 26 02:12 UTC
+Output:
+----------------------------------------------------------
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.310s
+
+OK
+<end of output>
+Test time =   0.37 sec
+----------------------------------------------------------
+Test Passed.
+"capacity_harness" end time: Nov 26 02:12 UTC
+"capacity_harness" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Nov 26 02:12 UTC

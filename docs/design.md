@@ -260,6 +260,14 @@ The release build and engine/CLI tests also passed, using libublksrv v1.9 in
 an isolated non-default installation prefix. This is configuration-specific
 validation, not crash consistency or XFS qualification. See README for commands.
 
+The [ext4 capacity experiment](ext4-capacity-testing.md) subsequently passed
+real-device formatting, mount/file I/O, remount verification, and read-only
+fsck through 1 PiB with normal 4 KiB allocation and through 4 PiB with
+4 KiB blocks plus 1 MiB bigalloc clusters. XFS hosted the sparse files after
+native ext4 rejected a 16 TiB backing file. The report records exact timings,
+physical backing/map allocation, explicit inode/lazy-init policies, and
+remaining limits. No engine or adapter optimization was required.
+
 Host maximum file sizes constrain virtual capacity. Filesystem metadata still
 costs real storage, and sparse files inside a mounted filesystem normally read
 as zero without accessing this backend. Generated LBAs are not a shortcut for

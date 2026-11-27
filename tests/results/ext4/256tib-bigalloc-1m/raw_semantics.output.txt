@@ -1,0 +1,1 @@
+highest-LBA generated/write/ZERO/DISCARD semantics passed

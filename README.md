@@ -168,6 +168,14 @@ Your **host** filesystem must allow files of that size: common ext4 hosts with
 configured filesystem such as XFS when experimenting beyond host limits.
 Creation fails if `ftruncate` cannot represent the requested capacity.
 
+The [measured ext4 capacity experiment](docs/ext4-capacity-testing.md) mounted,
+wrote/read, remounted, and checked a **1 PiB filesystem with 4 KiB blocks**.
+With explicit lazy initialization and a large-file inode policy, normal ext4
+formatted in 98.11 seconds using 6.524 GiB of backing/map allocation;
+1 MiB bigalloc formatted in 0.42 seconds using 26.320 MiB.
+Bigalloc also passed at 4 PiB. These are controlled experimental configurations,
+not default-format or production-safety claims.
+
 Formatting the virtual disk and writing filesystem metadata consumes storage.
 A large sparse file inside the mounted filesystem normally reads as zero:
 the filesystem does not issue reads for its holes, so those holes **do not**
@@ -177,7 +185,7 @@ allocated file extents need initialized extents, not just preallocation.
 
 ## Tests and validation status
 
-`ctest` normally runs engine and CLI tests without root.
+`ctest` normally runs engine, CLI, and capacity-collector tests without root.
 Engine tests cover
 states 0/1/2/8/9, generated restart stability and a fixed generator vector,
 backing authority, discard/zero distinction, dictionary wraparound and growth,
@@ -241,6 +249,9 @@ compression, deduplication, snapshots, or remote backing are included.
 engine, sector boundary, CLI, and ublk implementation. `tests/` contains engine,
 CLI, and opt-in integration tests. `docs/design.md` documents the on-disk format.
 CMake builds and installs `genblock`.
+
+The explicitly privileged `tests/ext4_capacity.py` harness measures filesystem
+capacity, timing, and physical allocation; its evidence is under `tests/results/`.
 
 MIT licensed; see [LICENSE](LICENSE). libublksrv and liburing are separately
 installed dependencies under their own licenses. The project has no employer

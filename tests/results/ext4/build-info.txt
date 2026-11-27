@@ -1,0 +1,8 @@
+genblock version 0.1.0; release build, GCC -Werror
+0e7b36cb8ebcad9aa77e6d2e5405e52d73e6b6e2aec90c2be117519e40b824c5  src/engine.cpp
+fd713c1575d3746a88efdb9134062fb47949bec4c381ade6a5f6c6ad07caf553  src/request.cpp
+ad73ac34571b6bc49296bc9bb2d0cb57aef331fa6bfbc1cdcfb545d4d5dba108  src/ublk.cpp
+91a4e58b3f7752b3267e3a9b8f93c3e49539015ee0fdb92efe1d0832fd1d7517  src/main.cpp
+libublksrv version 1.9
+6d0d922614ec18e6f2b5d476af8d540a1d9c1de8
+liburing version 2.5

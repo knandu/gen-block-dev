@@ -1,0 +1,14 @@
+Filesystem type is: ef53
+File size of <case>/disk.data is 268435456 (65536 blocks of 4096 bytes)
+ ext:     logical_offset:        physical_offset: length:   expected: flags:
+   0:        0..       4:    6356992..   6356996:      5:            
+   1:        6..       6:    6356998..   6356998:      1:            
+   2:       10..      14:    6357002..   6357006:      5:            
+   3:    32768..   32770:    6359040..   6359042:      3:    6389760: last
+<case>/disk.data: 2 extents found
+File size of <case>/disk.map is 65536 (16 blocks of 4096 bytes)
+ ext:     logical_offset:        physical_offset: length:   expected: flags:
+   0:        0..       0:     200077..    200077:      1:            
+   1:        8..       8:     200078..    200078:      1:            
+   2:       15..      15:     590416..    590416:      1:     200085: last,eof
+<case>/disk.map: 2 extents found

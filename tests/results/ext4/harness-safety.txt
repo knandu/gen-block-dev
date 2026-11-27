@@ -1,0 +1,4 @@
+256 MiB final-harness baseline: passed
+SIGTERM while mounted: exit -2; mount/backend/device/files cleaned
+Injected e2fsck exit 7: harness exit 1; usable=true; cleanup_ok=true
+These are harness safety tests, not capacity-ladder failures.

@@ -1,0 +1,18 @@
+$ df -T <storage>
+Filesystem     Type 1K-blocks    Used Available Use% Mounted on
+/dev/loop0     xfs  167690240 3243952 164446288   2% <storage>
+
+exit_status=0
+
+$ lsblk -o NAME,SIZE,TYPE,FSTYPE
+NAME     SIZE TYPE FSTYPE
+loop0    160G loop xfs
+sda      500G disk 
+├─sda1   499G part ext4
+├─sda14    4M part 
+├─sda15  106M part vfat
+└─sda16  913M part ext4
+sdb       64M disk 
+└─sdb1  62.9M part vfat
+
+exit_status=0

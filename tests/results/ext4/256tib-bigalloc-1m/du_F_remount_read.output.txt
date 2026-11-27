@@ -1,0 +1,2 @@
+68M	<case>/disk.data
+3.2M	<case>/disk.map
