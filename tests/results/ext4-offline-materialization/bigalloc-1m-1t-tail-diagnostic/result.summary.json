@@ -1,0 +1,865 @@
+{
+  "evidence_kind": "sanitized abridged observation, not an actionable manifest",
+  "source_file_sha256": "e249cb2615095342ff0ac5ae5edbce577bd674a1b15988f1443f59e563e35141",
+  "observation": {
+    "capacity_bytes": 1099511627776,
+    "device_block_size": 4096,
+    "seed": 42,
+    "geometry": "bigalloc",
+    "cluster_bytes": 1048576,
+    "stages": {
+      "create_device": {
+        "command": [
+          "<genblock>",
+          "create",
+          "<case>/disk.conf",
+          "1099511627776",
+          "--block-size",
+          "4096",
+          "--seed",
+          "42",
+          "--data",
+          "<case>/disk.data",
+          "--map",
+          "<case>/disk.map"
+        ],
+        "wall_seconds": 0.005892808083444834,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 55,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 4096,
+        "time_exit_status": 0
+      },
+      "start": {
+        "command": [
+          "/usr/bin/python3",
+          "<repository>/tests/ext4_capacity.py",
+          "--_action",
+          "expose",
+          "--context",
+          "<case>/context.json"
+        ],
+        "wall_seconds": 0.04513588594272733,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 40,
+        "output_bytes": 28,
+        "user_seconds": 0.03,
+        "system_seconds": 0.01,
+        "max_rss_kib": 20096,
+        "time_exit_status": 0
+      },
+      "mkfs_dry_run": {
+        "command": [
+          "mkfs.ext4",
+          "-F",
+          "-b",
+          "4096",
+          "-i",
+          "4194304",
+          "-O",
+          "64bit,meta_bg,^resize_inode,bigalloc",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+          "-C",
+          "1048576",
+          "-n",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 0.004739770898595452,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 370,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2944,
+        "time_exit_status": 0
+      },
+      "mkfs": {
+        "command": [
+          "mkfs.ext4",
+          "-F",
+          "-b",
+          "4096",
+          "-i",
+          "4194304",
+          "-O",
+          "64bit,meta_bg,^resize_inode,bigalloc",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+          "-C",
+          "1048576",
+          "-q",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 0.015930793015286326,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 3072,
+        "time_exit_status": 0
+      },
+      "geometry": {
+        "command": [
+          "dumpe2fs",
+          "-h",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 0.004154116963036358,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 2046,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2816,
+        "time_exit_status": 0
+      },
+      "mount": {
+        "command": [
+          "mount",
+          "-t",
+          "ext4",
+          "-o",
+          "noinit_itable,noatime",
+          "/dev/ublkb0",
+          "<case>/mount"
+        ],
+        "wall_seconds": 0.004647099995054305,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2944,
+        "time_exit_status": 0
+      },
+      "df": {
+        "command": [
+          "df",
+          "-B1",
+          "-T",
+          "<case>/mount"
+        ],
+        "wall_seconds": 0.003597353002987802,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 207,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2304,
+        "time_exit_status": 0
+      },
+      "preallocate": {
+        "command": [
+          "/usr/bin/python3",
+          "<repository>/tools/materialize-file.py",
+          "<case>/mount/target",
+          "1038013693952",
+          "--sync"
+        ],
+        "wall_seconds": 0.7388285129563883,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 474,
+        "user_seconds": 0.02,
+        "system_seconds": 0.71,
+        "max_rss_kib": 13184,
+        "time_exit_status": 0
+      },
+      "fiemap_before": {
+        "wall_seconds": 0.00011113006621599197,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "zero_read_validation": {
+        "wall_seconds": 0.1283240069169551,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "filefrag_before": {
+        "command": [
+          "filefrag",
+          "-v",
+          "<case>/mount/target"
+        ],
+        "wall_seconds": 0.0038025049725547433,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 60,
+        "output_bytes": 5102,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2048,
+        "time_exit_status": 0
+      },
+      "unmount": {
+        "command": [
+          "umount",
+          "<case>/mount"
+        ],
+        "wall_seconds": 0.025136802112683654,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2816,
+        "time_exit_status": 0
+      },
+      "e2fsck_before": {
+        "command": [
+          "e2fsck",
+          "-fn",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 0.01047490700148046,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 180,
+        "output_bytes": 303,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 3200,
+        "time_exit_status": 0
+      },
+      "inspect": {
+        "command": [
+          "<materializer>",
+          "inspect",
+          "--device",
+          "/dev/ublkb0",
+          "--path",
+          "/target",
+          "--json-output",
+          "results/bigalloc-1m-1t-tail-diagnostic/inspect.json"
+        ],
+        "wall_seconds": 0.01647228596266359,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 459,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 6100,
+        "time_exit_status": 0,
+        "device_write_bytes": 0
+      },
+      "raw_generated_samples": {
+        "wall_seconds": 0.17048675997648388,
+        "exit_status": 1,
+        "status": "failed"
+      },
+      "shutdown": {
+        "command": [
+          "/usr/bin/python3",
+          "<repository>/tests/ext4_capacity.py",
+          "--_action",
+          "shutdown",
+          "--context",
+          "<case>/context.json"
+        ],
+        "wall_seconds": 0.22438820695970207,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 40,
+        "output_bytes": 39,
+        "user_seconds": 0.03,
+        "system_seconds": 0.0,
+        "max_rss_kib": 20096,
+        "time_exit_status": 0
+      }
+    },
+    "cleanup_ok": true,
+    "samples": [],
+    "allocations": {
+      "created": {
+        "backing": {
+          "apparent_bytes": 1099511627776,
+          "physical_bytes": 0
+        },
+        "map": {
+          "apparent_bytes": 268435456,
+          "physical_bytes": 0
+        }
+      },
+      "mkfs": {
+        "backing": {
+          "apparent_bytes": 1099511627776,
+          "physical_bytes": 102400
+        },
+        "map": {
+          "apparent_bytes": 268435456,
+          "physical_bytes": 57344
+        }
+      },
+      "preallocated": {
+        "backing": {
+          "apparent_bytes": 1099511627776,
+          "physical_bytes": 368640
+        },
+        "map": {
+          "apparent_bytes": 268435456,
+          "physical_bytes": 57344
+        }
+      },
+      "failure": {
+        "backing": {
+          "apparent_bytes": 1099511627776,
+          "physical_bytes": 585728
+        },
+        "map": {
+          "apparent_bytes": 268435456,
+          "physical_bytes": 126976
+        }
+      }
+    },
+    "device_tail_recipe_states": {
+      "created": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "mkfs": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "preallocated": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "failure": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "owned_device_identity": [
+      59018,
+      1795667658601644656,
+      66305
+    ],
+    "file_bytes": 1038013693952,
+    "df_available_bytes": 1039087648768,
+    "file_selection": "available-minus-1GiB/file-limit/aligned",
+    "preallocation": {
+      "requested_bytes": 1038013693952,
+      "timings_seconds": {
+        "create_truncate": 0.00016929104458540678,
+        "preallocate": 0.7083624269580469,
+        "sync": 0.00013041100464761257
+      },
+      "status": "ok",
+      "allocation_command": [
+        "fallocate",
+        "--length",
+        "1038013693952",
+        "--",
+        "/proc/self/fd/4"
+      ],
+      "allocation_exit_status": 0,
+      "logical_bytes": 1038013693952,
+      "filesystem_blocks_512": 2027423744,
+      "filesystem_allocated_bytes": 1038040956928
+    },
+    "zero_samples": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 1117,
+      "canonical_json_sha256": "0d99e835db1fd84dab42a1b5f13198faf2b4dd66325a10542d45089ce7454cb6",
+      "first_three": [
+        {
+          "offset": 0,
+          "physical": 36700160,
+          "physical_lba": 8960,
+          "unwritten": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 7.0300884544849396e-06,
+          "first_read_seconds": 1.771992538124323e-05,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 446332928,
+          "physical": 483033088,
+          "physical_lba": 117928,
+          "unwritten": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.67000824958086e-06,
+          "first_read_seconds": 6.560934707522392e-06,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 628805632,
+          "physical": 665505792,
+          "physical_lba": 162477,
+          "unwritten": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.739973857998848e-06,
+          "first_read_seconds": 5.740090273320675e-06,
+          "device_read_sectors": 0
+        }
+      ],
+      "last_three": [
+        {
+          "offset": 1036555415552,
+          "physical": 585776787456,
+          "physical_lba": 143011911,
+          "unwritten": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.100038833916187e-06,
+          "first_read_seconds": 5.559995770454407e-06,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 1036740190208,
+          "physical": 585961562112,
+          "physical_lba": 143057022,
+          "unwritten": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.21994661539793e-06,
+          "first_read_seconds": 5.3800176829099655e-06,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 1038013689856,
+          "physical": 587235061760,
+          "physical_lba": 143367935,
+          "unwritten": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.2299583330750465e-06,
+          "first_read_seconds": 5.381065420806408e-06,
+          "device_read_sectors": 0
+        }
+      ],
+      "read_seconds": {
+        "min": 4.9800146371126175e-06,
+        "median": 5.190027877688408e-06,
+        "p95": 6.010057404637337e-06,
+        "max": 6.80399825796485e-05,
+        "count": 1117
+      },
+      "first_read_seconds": {
+        "min": 5.139969289302826e-06,
+        "median": 5.359994247555733e-06,
+        "p95": 6.310991011559963e-06,
+        "max": 2.9660062864422798e-05,
+        "count": 1117
+      }
+    },
+    "fiemap_before": [
+      {
+        "logical": 0,
+        "physical": 36700160,
+        "length": 34317795328,
+        "flags": 2048
+      },
+      {
+        "logical": 34317795328,
+        "physical": 516469817344,
+        "length": 8438939648,
+        "flags": 2048
+      },
+      {
+        "logical": 42756734976,
+        "physical": 524917145600,
+        "length": 24838668288,
+        "flags": 2048
+      },
+      {
+        "logical": 67595403264,
+        "physical": 515379298304,
+        "length": 8388608,
+        "flags": 2048
+      },
+      {
+        "logical": 67603791872,
+        "physical": 515362521088,
+        "length": 16777216,
+        "flags": 2048
+      },
+      {
+        "logical": 67620569088,
+        "physical": 515328966656,
+        "length": 33554432,
+        "flags": 2048
+      },
+      {
+        "logical": 67654123520,
+        "physical": 515261857792,
+        "length": 67108864,
+        "flags": 2048
+      },
+      {
+        "logical": 67721232384,
+        "physical": 515127640064,
+        "length": 134217728,
+        "flags": 2048
+      },
+      {
+        "logical": 67855450112,
+        "physical": 514859204608,
+        "length": 268435456,
+        "flags": 2048
+      },
+      {
+        "logical": 68123885568,
+        "physical": 514322333696,
+        "length": 536870912,
+        "flags": 2048
+      },
+      {
+        "logical": 68660756480,
+        "physical": 513248591872,
+        "length": 1073741824,
+        "flags": 2048
+      },
+      {
+        "logical": 69734498304,
+        "physical": 511101108224,
+        "length": 2147483648,
+        "flags": 2048
+      },
+      {
+        "logical": 71881981952,
+        "physical": 506806140928,
+        "length": 4294967296,
+        "flags": 2048
+      },
+      {
+        "logical": 76176949248,
+        "physical": 481036337152,
+        "length": 25769803776,
+        "flags": 2048
+      },
+      {
+        "logical": 101946753024,
+        "physical": 446676598784,
+        "length": 25174212608,
+        "flags": 2048
+      },
+      {
+        "logical": 127120965632,
+        "physical": 471859200000,
+        "length": 9177137152,
+        "flags": 2048
+      },
+      {
+        "logical": 136298102784,
+        "physical": 412316860416,
+        "length": 33478934528,
+        "flags": 2048
+      },
+      {
+        "logical": 169777037312,
+        "physical": 445804183552,
+        "length": 872415232,
+        "flags": 2048
+      },
+      {
+        "logical": 170649452544,
+        "physical": 377957122048,
+        "length": 34359738368,
+        "flags": 2048
+      },
+      {
+        "logical": 205009190912,
+        "physical": 343597383680,
+        "length": 7306477568,
+        "flags": 2048
+      },
+      {
+        "logical": 212315668480,
+        "physical": 350912249856,
+        "length": 27044872192,
+        "flags": 2048
+      },
+      {
+        "logical": 239360540672,
+        "physical": 309246033920,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 273711890432,
+        "physical": 274877906944,
+        "length": 24041750528,
+        "flags": 2048
+      },
+      {
+        "logical": 297753640960,
+        "physical": 298928046080,
+        "length": 10309599232,
+        "flags": 2048
+      },
+      {
+        "logical": 308063240192,
+        "physical": 240526557184,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 342414589952,
+        "physical": 206158430208,
+        "length": 34359738368,
+        "flags": 2048
+      },
+      {
+        "logical": 376774328320,
+        "physical": 171807080448,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 411125678080,
+        "physical": 137438953472,
+        "length": 14730395648,
+        "flags": 2048
+      },
+      {
+        "logical": 425856073728,
+        "physical": 152177737728,
+        "length": 19620954112,
+        "flags": 2048
+      },
+      {
+        "logical": 445477027840,
+        "physical": 103087603712,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 479828377600,
+        "physical": 68719476736,
+        "length": 31465668608,
+        "flags": 2048
+      },
+      {
+        "logical": 511294046208,
+        "physical": 100193533952,
+        "length": 2885681152,
+        "flags": 2048
+      },
+      {
+        "logical": 514179727360,
+        "physical": 34368126976,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 548531077120,
+        "physical": 549790416896,
+        "length": 5419040768,
+        "flags": 2048
+      },
+      {
+        "logical": 553950117888,
+        "physical": 1065151889408,
+        "length": 34359738368,
+        "flags": 2048
+      },
+      {
+        "logical": 588309856256,
+        "physical": 1030792151040,
+        "length": 8187281408,
+        "flags": 2048
+      },
+      {
+        "logical": 596497137664,
+        "physical": 1038987821056,
+        "length": 26164068352,
+        "flags": 2048
+      },
+      {
+        "logical": 622661206016,
+        "physical": 996432412672,
+        "length": 16492003328,
+        "flags": 2048
+      },
+      {
+        "logical": 639153209344,
+        "physical": 1012932804608,
+        "length": 17859346432,
+        "flags": 2048
+      },
+      {
+        "logical": 657012555776,
+        "physical": 962072674304,
+        "length": 24796725248,
+        "flags": 2048
+      },
+      {
+        "logical": 681809281024,
+        "physical": 986877788160,
+        "length": 9554624512,
+        "flags": 2048
+      },
+      {
+        "logical": 691363905536,
+        "physical": 927721324544,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 725715255296,
+        "physical": 893353197568,
+        "length": 34359738368,
+        "flags": 2048
+      },
+      {
+        "logical": 760074993664,
+        "physical": 859001847808,
+        "length": 34351349760,
+        "flags": 2048
+      },
+      {
+        "logical": 794426343424,
+        "physical": 824633720832,
+        "length": 15485370368,
+        "flags": 2048
+      },
+      {
+        "logical": 809911713792,
+        "physical": 840127479808,
+        "length": 18865979392,
+        "flags": 2048
+      },
+      {
+        "logical": 828777693184,
+        "physical": 790273982464,
+        "length": 23790092288,
+        "flags": 2048
+      },
+      {
+        "logical": 852567785472,
+        "physical": 814072463360,
+        "length": 10561257472,
+        "flags": 2048
+      },
+      {
+        "logical": 863129042944,
+        "physical": 755914244096,
+        "length": 32094814208,
+        "flags": 2048
+      },
+      {
+        "logical": 895223857152,
+        "physical": 788017446912,
+        "length": 2256535552,
+        "flags": 2048
+      },
+      {
+        "logical": 897480392704,
+        "physical": 721554505728,
+        "length": 34359738368,
+        "flags": 2048
+      },
+      {
+        "logical": 931840131072,
+        "physical": 687194767360,
+        "length": 5922357248,
+        "flags": 2048
+      },
+      {
+        "logical": 937762488320,
+        "physical": 693125513216,
+        "length": 28428992512,
+        "flags": 2048
+      },
+      {
+        "logical": 966191480832,
+        "physical": 652835028992,
+        "length": 14227079168,
+        "flags": 2048
+      },
+      {
+        "logical": 980418560000,
+        "physical": 667070496768,
+        "length": 20124270592,
+        "flags": 2048
+      },
+      {
+        "logical": 1000542830592,
+        "physical": 618475290624,
+        "length": 22531801088,
+        "flags": 2048
+      },
+      {
+        "logical": 1023074631680,
+        "physical": 641015480320,
+        "length": 11819548672,
+        "flags": 2048
+      },
+      {
+        "logical": 1034894180352,
+        "physical": 584115552256,
+        "length": 3119513600,
+        "flags": 2049
+      }
+    ],
+    "error": "target data recipe 02 is not GENERATED: file_offset=588309852160 physical_lba=268435455 raw_is_zero=True raw_sha256=ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7"
+  }
+}

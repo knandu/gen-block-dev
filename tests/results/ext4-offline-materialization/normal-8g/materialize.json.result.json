@@ -1,0 +1,176 @@
+{
+  "tool_version": "0.1.0",
+  "libext2fs_version": "1.47.0",
+  "timestamp_unix_seconds": 1795667158,
+  "status": "verified",
+  "command_line": [
+    "<materializer>",
+    "materialize",
+    "--device",
+    "/dev/ublkb0",
+    "--path",
+    "/target",
+    "--json-output",
+    "<results>/materialize.json",
+    "--confirm-offline-metadata-change"
+  ],
+  "filesystem_uuid": "32a7466f-34b3-4d90-b598-760d96bf3ecb",
+  "path": "/target",
+  "inode": 12,
+  "inode_generation": 744589176,
+  "file_type": "regular",
+  "file_size": 1073741824,
+  "allocated_blocks_512": 2097160,
+  "filesystem_block_size": 4096,
+  "bigalloc": false,
+  "cluster_size": 4096,
+  "clean_state": 1,
+  "has_journal": true,
+  "journal_replay_required": false,
+  "extent_tree_depth": 1,
+  "extent_count": 15,
+  "unwritten_extent_count": 0,
+  "initialized_extent_count": 15,
+  "hole_count": 0,
+  "eligible": false,
+  "reasons": [
+    "target contains initialized extents"
+  ],
+  "data_block_writes": 0,
+  "physical_mappings_changed": false,
+  "apparent_bytes_represented": 1073741824,
+  "filesystem_blocks_represented": 262144,
+  "safety_checks": {
+    "extents do not exactly cover the file": true,
+    "external/missing journal unsupported": true,
+    "filesystem is not clean": true,
+    "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+    "journal replay/orphan recovery required": true,
+    "requires ext4 extents and an internal journal": true,
+    "reserved inode unsupported": true,
+    "target contains initialized extents": false,
+    "target does not use extents": true,
+    "target has holes": true,
+    "target is not a regular file": true,
+    "target must be a live single-link inode": true,
+    "target must be nonempty and block aligned": true,
+    "unsupported compatible filesystem features": true,
+    "unsupported incompatible filesystem features": true,
+    "unsupported inode flags (including encryption/inline/verity/compression)": true,
+    "unsupported read-only-compatible filesystem features": true
+  },
+  "preflight_seconds": 0.00298515,
+  "conversion_seconds": 0.00224611,
+  "metadata_io_requested_bytes": 61458,
+  "metadata_io_write_calls": 21,
+  "expected_metadata_byte_ranges": [
+    {
+      "offset": 1024,
+      "length": 1024
+    },
+    {
+      "offset": 139264,
+      "length": 4096
+    },
+    {
+      "offset": 134225920,
+      "length": 4096
+    }
+  ],
+  "inode_metadata_byte_range": {
+    "offset": 142080,
+    "length": 256
+  },
+  "extents": [
+    {
+      "logical": 0,
+      "physical": 71,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 30720,
+      "physical": 491520,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 61440,
+      "physical": 522240,
+      "length": 2048,
+      "unwritten": false
+    },
+    {
+      "logical": 63488,
+      "physical": 458752,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 94208,
+      "physical": 489472,
+      "length": 2048,
+      "unwritten": false
+    },
+    {
+      "logical": 96256,
+      "physical": 425984,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 126976,
+      "physical": 456704,
+      "length": 2048,
+      "unwritten": false
+    },
+    {
+      "logical": 129024,
+      "physical": 393216,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 159744,
+      "physical": 423936,
+      "length": 2048,
+      "unwritten": false
+    },
+    {
+      "logical": 161792,
+      "physical": 360448,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 192512,
+      "physical": 391168,
+      "length": 2048,
+      "unwritten": false
+    },
+    {
+      "logical": 194560,
+      "physical": 327680,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 225280,
+      "physical": 358400,
+      "length": 2048,
+      "unwritten": false
+    },
+    {
+      "logical": 227328,
+      "physical": 296960,
+      "length": 30720,
+      "unwritten": false
+    },
+    {
+      "logical": 258048,
+      "physical": 262144,
+      "length": 4096,
+      "unwritten": false
+    }
+  ]
+}

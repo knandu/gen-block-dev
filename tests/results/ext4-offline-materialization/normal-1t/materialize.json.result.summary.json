@@ -1,0 +1,305 @@
+{
+  "evidence_kind": "sanitized abridged observation, not an actionable manifest",
+  "source_file_sha256": "e18bcfb7a684f0e3f3231d5ba27b5b02166cbab88fa10ea5504cd7d7611a0e35",
+  "observation": {
+    "tool_version": "0.1.0",
+    "libext2fs_version": "1.47.0",
+    "timestamp_unix_seconds": 1795667176,
+    "status": "verified",
+    "command_line": [
+      "<materializer>",
+      "materialize",
+      "--device",
+      "/dev/ublkb0",
+      "--path",
+      "/target",
+      "--json-output",
+      "<results>/materialize.json",
+      "--confirm-offline-metadata-change"
+    ],
+    "filesystem_uuid": "f7ea32b8-55de-4789-a6ec-85a0710d4a4d",
+    "path": "/target",
+    "inode": 12,
+    "inode_generation": 2614092009,
+    "file_type": "regular",
+    "file_size": 1042235895808,
+    "allocated_blocks_512": 2035617344,
+    "filesystem_block_size": 4096,
+    "bigalloc": false,
+    "cluster_size": 4096,
+    "clean_state": 1,
+    "has_journal": true,
+    "journal_replay_required": false,
+    "extent_tree_depth": 2,
+    "extent_count": 14875,
+    "unwritten_extent_count": 0,
+    "initialized_extent_count": 14875,
+    "hole_count": 0,
+    "eligible": false,
+    "reasons": [
+      "target contains initialized extents"
+    ],
+    "data_block_writes": 0,
+    "physical_mappings_changed": false,
+    "apparent_bytes_represented": 1042235895808,
+    "filesystem_blocks_represented": 254452123,
+    "safety_checks": {
+      "extents do not exactly cover the file": true,
+      "external/missing journal unsupported": true,
+      "filesystem is not clean": true,
+      "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+      "journal replay/orphan recovery required": true,
+      "requires ext4 extents and an internal journal": true,
+      "reserved inode unsupported": true,
+      "target contains initialized extents": false,
+      "target does not use extents": true,
+      "target has holes": true,
+      "target is not a regular file": true,
+      "target must be a live single-link inode": true,
+      "target must be nonempty and block aligned": true,
+      "unsupported compatible filesystem features": true,
+      "unsupported incompatible filesystem features": true,
+      "unsupported inode flags (including encryption/inline/verity/compression)": true,
+      "unsupported read-only-compatible filesystem features": true
+    },
+    "preflight_seconds": 0.12737,
+    "conversion_seconds": 0.176204,
+    "metadata_io_requested_bytes": 60928020,
+    "metadata_io_write_calls": 14882,
+    "expected_metadata_byte_ranges": [
+      {
+        "offset": 1024,
+        "length": 1024
+      },
+      {
+        "offset": 139264,
+        "length": 4096
+      },
+      {
+        "offset": 126119936,
+        "length": 4096
+      },
+      {
+        "offset": 126124032,
+        "length": 4096
+      },
+      {
+        "offset": 126128128,
+        "length": 4096
+      },
+      {
+        "offset": 126132224,
+        "length": 4096
+      },
+      {
+        "offset": 126136320,
+        "length": 4096
+      },
+      {
+        "offset": 126140416,
+        "length": 4096
+      },
+      {
+        "offset": 126144512,
+        "length": 4096
+      },
+      {
+        "offset": 126148608,
+        "length": 4096
+      },
+      {
+        "offset": 126152704,
+        "length": 4096
+      },
+      {
+        "offset": 126156800,
+        "length": 4096
+      },
+      {
+        "offset": 126160896,
+        "length": 4096
+      },
+      {
+        "offset": 126164992,
+        "length": 4096
+      },
+      {
+        "offset": 126169088,
+        "length": 4096
+      },
+      {
+        "offset": 126173184,
+        "length": 4096
+      },
+      {
+        "offset": 126177280,
+        "length": 4096
+      },
+      {
+        "offset": 126181376,
+        "length": 4096
+      },
+      {
+        "offset": 126185472,
+        "length": 4096
+      },
+      {
+        "offset": 126189568,
+        "length": 4096
+      },
+      {
+        "offset": 126193664,
+        "length": 4096
+      },
+      {
+        "offset": 126197760,
+        "length": 4096
+      },
+      {
+        "offset": 126201856,
+        "length": 4096
+      },
+      {
+        "offset": 126205952,
+        "length": 4096
+      },
+      {
+        "offset": 126210048,
+        "length": 4096
+      },
+      {
+        "offset": 126214144,
+        "length": 4096
+      },
+      {
+        "offset": 126218240,
+        "length": 4096
+      },
+      {
+        "offset": 126222336,
+        "length": 4096
+      },
+      {
+        "offset": 126226432,
+        "length": 4096
+      },
+      {
+        "offset": 126230528,
+        "length": 4096
+      },
+      {
+        "offset": 126234624,
+        "length": 4096
+      },
+      {
+        "offset": 126238720,
+        "length": 4096
+      },
+      {
+        "offset": 126242816,
+        "length": 4096
+      },
+      {
+        "offset": 126246912,
+        "length": 4096
+      },
+      {
+        "offset": 126251008,
+        "length": 4096
+      },
+      {
+        "offset": 126255104,
+        "length": 4096
+      },
+      {
+        "offset": 126259200,
+        "length": 4096
+      },
+      {
+        "offset": 126263296,
+        "length": 4096
+      },
+      {
+        "offset": 126267392,
+        "length": 4096
+      },
+      {
+        "offset": 126271488,
+        "length": 4096
+      },
+      {
+        "offset": 126275584,
+        "length": 4096
+      },
+      {
+        "offset": 126279680,
+        "length": 4096
+      },
+      {
+        "offset": 126283776,
+        "length": 4096
+      },
+      {
+        "offset": 134225920,
+        "length": 4096
+      },
+      {
+        "offset": 264266579968,
+        "length": 4096
+      },
+      {
+        "offset": 648666152960,
+        "length": 4096
+      }
+    ],
+    "inode_metadata_byte_range": {
+      "offset": 142080,
+      "length": 256
+    },
+    "extents": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 14875,
+      "canonical_json_sha256": "320290df0346b91e087a4d5c54a03aceee6aec5513fdd2455ab734cc8e1bae85",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 71,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 30720,
+          "physical": 491520,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 61440,
+          "physical": 522240,
+          "length": 2048,
+          "unwritten": false
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 254414848,
+          "physical": 256016384,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 254445568,
+          "physical": 256047104,
+          "length": 2048,
+          "unwritten": false
+        },
+        {
+          "logical": 254447616,
+          "physical": 255983616,
+          "length": 4507,
+          "unwritten": false
+        }
+      ]
+    }
+  }
+}

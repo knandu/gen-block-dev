@@ -1,0 +1,1134 @@
+{
+  "evidence_kind": "sanitized abridged observation, not an actionable manifest",
+  "source_file_sha256": "7dc3275e58caddc22a68880f7a97978e53035abf5fff06f0004784882ed59f1d",
+  "observation": {
+    "capacity_bytes": 1125899906842624,
+    "device_block_size": 4096,
+    "seed": 42,
+    "geometry": "normal",
+    "cluster_bytes": 4096,
+    "stages": {
+      "create_device": {
+        "command": [
+          "<genblock>",
+          "create",
+          "<case>/disk.conf",
+          "1125899906842624",
+          "--block-size",
+          "4096",
+          "--seed",
+          "42",
+          "--data",
+          "<case>/disk.data",
+          "--map",
+          "<case>/disk.map"
+        ],
+        "wall_seconds": 0.007546488079242408,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 61,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 4224,
+        "time_exit_status": 0
+      },
+      "start": {
+        "command": [
+          "/usr/bin/python3",
+          "<repository>/tests/ext4_capacity.py",
+          "--_action",
+          "expose",
+          "--context",
+          "<case>/context.json"
+        ],
+        "wall_seconds": 0.04511077294591814,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 40,
+        "output_bytes": 31,
+        "user_seconds": 0.03,
+        "system_seconds": 0.0,
+        "max_rss_kib": 20096,
+        "time_exit_status": 0
+      },
+      "mkfs_dry_run": {
+        "command": [
+          "mkfs.ext4",
+          "-F",
+          "-b",
+          "4096",
+          "-i",
+          "4194304",
+          "-O",
+          "64bit,meta_bg,^resize_inode",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+          "-n",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 1.074047902948223,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 533,
+        "user_seconds": 0.8,
+        "system_seconds": 0.26,
+        "max_rss_kib": 545664,
+        "time_exit_status": 0
+      },
+      "mkfs": {
+        "command": [
+          "mkfs.ext4",
+          "-F",
+          "-b",
+          "4096",
+          "-i",
+          "4194304",
+          "-O",
+          "64bit,meta_bg,^resize_inode",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+          "-q",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 109.95993730507325,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 9.79,
+        "system_seconds": 8.1,
+        "max_rss_kib": 564096,
+        "time_exit_status": 0
+      },
+      "geometry": {
+        "command": [
+          "dumpe2fs",
+          "-h",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 0.005455904058180749,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 2049,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2816,
+        "time_exit_status": 0
+      },
+      "mount": {
+        "command": [
+          "mount",
+          "-t",
+          "ext4",
+          "-o",
+          "noinit_itable,noatime",
+          "/dev/ublkb0",
+          "<case>/mount"
+        ],
+        "wall_seconds": 9.719582704012282,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 9.4,
+        "max_rss_kib": 2816,
+        "time_exit_status": 0
+      },
+      "df": {
+        "command": [
+          "df",
+          "-B1",
+          "-T",
+          "<case>/mount"
+        ],
+        "wall_seconds": 0.003960734000429511,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 241,
+        "user_seconds": 0.0,
+        "system_seconds": 0.0,
+        "max_rss_kib": 2304,
+        "time_exit_status": 0
+      },
+      "preallocate": {
+        "command": [
+          "/usr/bin/python3",
+          "<repository>/tools/materialize-file.py",
+          "<case>/mount/target",
+          "17592186040320",
+          "--sync"
+        ],
+        "wall_seconds": 22.529797170078382,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 478,
+        "user_seconds": 0.01,
+        "system_seconds": 22.08,
+        "max_rss_kib": 13056,
+        "time_exit_status": 0
+      },
+      "fiemap_before": {
+        "wall_seconds": 0.11169885902199894,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "zero_read_validation": {
+        "wall_seconds": 0.1327966699609533,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "filefrag_before": {
+        "command": [
+          "filefrag",
+          "-v",
+          "<case>/mount/target"
+        ],
+        "wall_seconds": 0.08712637494318187,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 60,
+        "output_bytes": 11533944,
+        "user_seconds": 0.04,
+        "system_seconds": 0.03,
+        "max_rss_kib": 2048,
+        "time_exit_status": 0
+      },
+      "unmount": {
+        "command": [
+          "umount",
+          "<case>/mount"
+        ],
+        "wall_seconds": 4.694709530915134,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 4.5,
+        "max_rss_kib": 2688,
+        "time_exit_status": 0
+      },
+      "e2fsck_before": {
+        "command": [
+          "e2fsck",
+          "-fn",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 85.8743588461075,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 180,
+        "output_bytes": 310,
+        "user_seconds": 82.44,
+        "system_seconds": 49.58,
+        "max_rss_kib": 826416,
+        "time_exit_status": 0
+      },
+      "inspect": {
+        "command": [
+          "<materializer>",
+          "inspect",
+          "--device",
+          "/dev/ublkb0",
+          "--path",
+          "/target",
+          "--json-output",
+          "<results>/inspect.json"
+        ],
+        "wall_seconds": 86.21690609108191,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 469,
+        "user_seconds": 82.32,
+        "system_seconds": 49.14,
+        "max_rss_kib": 826484,
+        "time_exit_status": 0,
+        "device_write_bytes": 0
+      },
+      "raw_generated_samples": {
+        "wall_seconds": 0.2846190029522404,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "map_generated_before": {
+        "wall_seconds": 4.279344311100431,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "dry_run": {
+        "command": [
+          "<materializer>",
+          "materialize",
+          "--device",
+          "/dev/ublkb0",
+          "--path",
+          "/target",
+          "--json-output",
+          "<results>/dry_run.json",
+          "--dry-run"
+        ],
+        "wall_seconds": 86.21808864502236,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 467,
+        "user_seconds": 82.52,
+        "system_seconds": 48.98,
+        "max_rss_kib": 826204,
+        "time_exit_status": 0,
+        "device_write_bytes": 0
+      },
+      "materialize": {
+        "command": [
+          "<materializer>",
+          "materialize",
+          "--device",
+          "/dev/ublkb0",
+          "--path",
+          "/target",
+          "--json-output",
+          "<results>/materialize.json",
+          "--confirm-offline-metadata-change"
+        ],
+        "wall_seconds": 93.16066488192882,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 692,
+        "user_seconds": 86.56,
+        "system_seconds": 51.98,
+        "max_rss_kib": 1098480,
+        "time_exit_status": 0
+      },
+      "map_generated_after": {
+        "wall_seconds": 3.2290430209832266,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "e2fsck_after": {
+        "command": [
+          "e2fsck",
+          "-fn",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 85.18725393805653,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 180,
+        "output_bytes": 310,
+        "user_seconds": 82.05,
+        "system_seconds": 49.27,
+        "max_rss_kib": 826188,
+        "time_exit_status": 0
+      },
+      "remount": {
+        "command": [
+          "mount",
+          "-t",
+          "ext4",
+          "-o",
+          "noinit_itable,noatime",
+          "/dev/ublkb0",
+          "<case>/mount"
+        ],
+        "wall_seconds": 9.733915730030276,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 9.41,
+        "max_rss_kib": 2816,
+        "time_exit_status": 0
+      },
+      "fiemap_after": {
+        "wall_seconds": 0.2673072690377012,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "sample_read_validation": {
+        "wall_seconds": 0.23243611201178282,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "final_unmount": {
+        "command": [
+          "umount",
+          "<case>/mount"
+        ],
+        "wall_seconds": 2.1301711690612137,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 2.07,
+        "max_rss_kib": 2688,
+        "time_exit_status": 0
+      },
+      "e2fsck_final": {
+        "command": [
+          "e2fsck",
+          "-fn",
+          "/dev/ublkb0"
+        ],
+        "wall_seconds": 85.66834101302084,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 180,
+        "output_bytes": 310,
+        "user_seconds": 82.13,
+        "system_seconds": 49.07,
+        "max_rss_kib": 826200,
+        "time_exit_status": 0
+      },
+      "second_remount": {
+        "command": [
+          "mount",
+          "-t",
+          "ext4",
+          "-o",
+          "noinit_itable,noatime",
+          "/dev/ublkb0",
+          "<case>/mount"
+        ],
+        "wall_seconds": 9.731064105057158,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 9.4,
+        "max_rss_kib": 2560,
+        "time_exit_status": 0
+      },
+      "repeat_sample_validation": {
+        "wall_seconds": 0.3175131289754063,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "second_final_unmount": {
+        "command": [
+          "umount",
+          "<case>/mount"
+        ],
+        "wall_seconds": 1.546467770007439,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 300,
+        "output_bytes": 0,
+        "user_seconds": 0.0,
+        "system_seconds": 1.5,
+        "max_rss_kib": 2816,
+        "time_exit_status": 0
+      },
+      "map_generated_final": {
+        "wall_seconds": 3.27233269601129,
+        "exit_status": 0,
+        "status": "ok"
+      },
+      "shutdown": {
+        "command": [
+          "/usr/bin/python3",
+          "<repository>/tests/ext4_capacity.py",
+          "--_action",
+          "shutdown",
+          "--context",
+          "<case>/context.json"
+        ],
+        "wall_seconds": 0.18547496502287686,
+        "exit_status": 0,
+        "status": "ok",
+        "timeout_seconds": 40,
+        "output_bytes": 39,
+        "user_seconds": 0.03,
+        "system_seconds": 0.01,
+        "max_rss_kib": 20096,
+        "time_exit_status": 0
+      }
+    },
+    "cleanup_ok": true,
+    "samples": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 1003,
+      "canonical_json_sha256": "a279fdbb5414b6a1ccdacbadb0ea3cf9d91e49a7360846ee9df9919c2c09528d",
+      "first_three": [
+        {
+          "offset": 0,
+          "physical": 290816,
+          "physical_lba": 71,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "316f072c18d6302eca41f7e47a2f527d92f21056d1e9381445cb2ee0450ebcdc",
+          "read_seconds": 3.392994403839111e-05,
+          "first_read_seconds": 0.00020751100964844227,
+          "device_read_sectors": 8,
+          "recipe_state": 0,
+          "raw_sha256": "316f072c18d6302eca41f7e47a2f527d92f21056d1e9381445cb2ee0450ebcdc",
+          "raw_read_seconds": 0.00015049101784825325,
+          "unwritten_before": true,
+          "unwritten_after": false
+        },
+        {
+          "offset": 7141371904,
+          "physical": 8047341568,
+          "physical_lba": 1964683,
+          "aggregate_counter_proves_no_reads": false,
+          "file_sha256": "ff4588e56d1a91083a5630a8dde0cbc98daa2d8398b4b1cf615de0d13890810c",
+          "read_seconds": 3.265100531280041e-05,
+          "first_read_seconds": 3.395997919142246e-05,
+          "device_read_sectors": 8,
+          "recipe_state": 0,
+          "raw_sha256": "ff4588e56d1a91083a5630a8dde0cbc98daa2d8398b4b1cf615de0d13890810c",
+          "raw_read_seconds": 4.842004273086786e-05,
+          "unwritten_before": true,
+          "unwritten_after": false
+        },
+        {
+          "offset": 10060894208,
+          "physical": 9373028352,
+          "physical_lba": 2288337,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "6f7235816dad33f4f5aae4c5829e5a12927982eb3d70659560d9a72b87ef77b8",
+          "read_seconds": 3.302004188299179e-05,
+          "first_read_seconds": 3.342004492878914e-05,
+          "device_read_sectors": 8,
+          "recipe_state": 0,
+          "raw_sha256": "6f7235816dad33f4f5aae4c5829e5a12927982eb3d70659560d9a72b87ef77b8",
+          "raw_read_seconds": 4.187994636595249e-05,
+          "unwritten_before": true,
+          "unwritten_after": false
+        }
+      ],
+      "last_three": [
+        {
+          "offset": 17564996214784,
+          "physical": 18416272154624,
+          "physical_lba": 4496160194,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ff56712ce364f52399c811835b58f52376f0ed30409f00d4445a3c1d7f8eb2ca",
+          "read_seconds": 3.190001007169485e-05,
+          "first_read_seconds": 0.0002185519551858306,
+          "device_read_sectors": 8,
+          "recipe_state": 0,
+          "raw_sha256": "ff56712ce364f52399c811835b58f52376f0ed30409f00d4445a3c1d7f8eb2ca",
+          "raw_read_seconds": 4.027003888040781e-05,
+          "unwritten_before": true,
+          "unwritten_after": false
+        },
+        {
+          "offset": 17579563110400,
+          "physical": 18400656838656,
+          "physical_lba": 4492347861,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "5cf369ff4c38f239619895070ba85553b5f08e7836598ed56cfe1131469dfa3b",
+          "read_seconds": 3.2349955290555954e-05,
+          "first_read_seconds": 0.0001793110277503729,
+          "device_read_sectors": 8,
+          "recipe_state": 0,
+          "raw_sha256": "5cf369ff4c38f239619895070ba85553b5f08e7836598ed56cfe1131469dfa3b",
+          "raw_read_seconds": 6.366102024912834e-05,
+          "unwritten_before": true,
+          "unwritten_after": false
+        },
+        {
+          "offset": 17592186036224,
+          "physical": 18421634818048,
+          "physical_lba": 4497469438,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "acdf04ccb0ebe05c032d2e201f50a4168efb8d16b608326771c46d3c40cd7644",
+          "read_seconds": 3.1730043701827526e-05,
+          "first_read_seconds": 3.363995347172022e-05,
+          "device_read_sectors": 8,
+          "recipe_state": 0,
+          "raw_sha256": "acdf04ccb0ebe05c032d2e201f50a4168efb8d16b608326771c46d3c40cd7644",
+          "raw_read_seconds": 4.236993845552206e-05,
+          "unwritten_before": true,
+          "unwritten_after": false
+        }
+      ],
+      "read_seconds": {
+        "min": 3.083003684878349e-05,
+        "median": 3.1880103051662445e-05,
+        "p95": 3.723998088389635e-05,
+        "max": 8.767994586378336e-05,
+        "count": 1003
+      },
+      "first_read_seconds": {
+        "min": 3.192992880940437e-05,
+        "median": 0.00019662105478346348,
+        "p95": 0.00022993201855570078,
+        "max": 0.00035685300827026367,
+        "count": 1003
+      },
+      "raw_read_seconds": {
+        "min": 2.86599388346076e-05,
+        "median": 3.284006379544735e-05,
+        "p95": 4.6490924432873726e-05,
+        "max": 0.00018702098168432713,
+        "count": 1003
+      }
+    },
+    "allocations": {
+      "created": {
+        "backing": {
+          "apparent_bytes": 1125899906842624,
+          "physical_bytes": 0
+        },
+        "map": {
+          "apparent_bytes": 274877906944,
+          "physical_bytes": 0
+        },
+        "container": {
+          "apparent_bytes": 171798691840,
+          "physical_bytes": 84226048
+        }
+      },
+      "mkfs": {
+        "backing": {
+          "apparent_bytes": 1125899906842624,
+          "physical_bytes": 3771199488
+        },
+        "map": {
+          "apparent_bytes": 274877906944,
+          "physical_bytes": 3234246656
+        },
+        "container": {
+          "apparent_bytes": 171798691840,
+          "physical_bytes": 7105273856
+        }
+      },
+      "preallocated": {
+        "backing": {
+          "apparent_bytes": 1125899906842624,
+          "physical_bytes": 4822069248
+        },
+        "map": {
+          "apparent_bytes": 274877906944,
+          "physical_bytes": 3234447360
+        },
+        "container": {
+          "apparent_bytes": 171798691840,
+          "physical_bytes": 8180625408
+        }
+      },
+      "before_materialize": {
+        "backing": {
+          "apparent_bytes": 1125899906842624,
+          "physical_bytes": 4854771712
+        },
+        "map": {
+          "apparent_bytes": 274877906944,
+          "physical_bytes": 3234447360
+        },
+        "container": {
+          "apparent_bytes": 171798691840,
+          "physical_bytes": 8213794816
+        }
+      },
+      "after_materialize": {
+        "backing": {
+          "apparent_bytes": 1125899906842624,
+          "physical_bytes": 4854771712
+        },
+        "map": {
+          "apparent_bytes": 274877906944,
+          "physical_bytes": 3234447360
+        },
+        "container": {
+          "apparent_bytes": 171798691840,
+          "physical_bytes": 8213794816
+        }
+      },
+      "final": {
+        "backing": {
+          "apparent_bytes": 1125899906842624,
+          "physical_bytes": 4854771712
+        },
+        "map": {
+          "apparent_bytes": 274877906944,
+          "physical_bytes": 3234447360
+        },
+        "container": {
+          "apparent_bytes": 171798691840,
+          "physical_bytes": 8213794816
+        }
+      }
+    },
+    "device_tail_recipe_states": {
+      "created": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "mkfs": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "preallocated": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "before_materialize": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "after_materialize": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "final": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "owned_device_identity": [
+      60782,
+      1795668188002697994,
+      66305
+    ],
+    "file_bytes": 17592186040320,
+    "df_available_bytes": 1069464771256320,
+    "file_selection": "available-minus-1GiB/file-limit/aligned",
+    "preallocation": {
+      "requested_bytes": 17592186040320,
+      "timings_seconds": {
+        "create_truncate": 0.00020084099378436804,
+        "preallocate": 22.49815133307129,
+        "sync": 0.00024584203492850065
+      },
+      "status": "ok",
+      "allocation_command": [
+        "fallocate",
+        "--length",
+        "17592186040320",
+        "--",
+        "/proc/self/fd/4"
+      ],
+      "allocation_exit_status": 0,
+      "logical_bytes": 17592186040320,
+      "filesystem_blocks_512": 34359744408,
+      "filesystem_allocated_bytes": 17592189136896
+    },
+    "zero_samples": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 1003,
+      "canonical_json_sha256": "f9b39fe64f956dd3607d2d7b88295f2bc1b42dd3c5baf9f7d06688ec14a7973b",
+      "first_three": [
+        {
+          "offset": 0,
+          "physical": 290816,
+          "physical_lba": 71,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 7.650000043213367e-06,
+          "first_read_seconds": 2.6480061933398247e-05,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 7141371904,
+          "physical": 8047341568,
+          "physical_lba": 1964683,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": false,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 6.021000444889069e-06,
+          "first_read_seconds": 7.070018909871578e-06,
+          "device_read_sectors": 64
+        },
+        {
+          "offset": 10060894208,
+          "physical": 9373028352,
+          "physical_lba": 2288337,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.870009772479534e-06,
+          "first_read_seconds": 6.660004146397114e-06,
+          "device_read_sectors": 0
+        }
+      ],
+      "last_three": [
+        {
+          "offset": 17564996214784,
+          "physical": 18416272154624,
+          "physical_lba": 4496160194,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.720066837966442e-06,
+          "first_read_seconds": 6.839982233941555e-06,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 17579563110400,
+          "physical": 18400656838656,
+          "physical_lba": 4492347861,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 6.210058927536011e-06,
+          "first_read_seconds": 6.509944796562195e-06,
+          "device_read_sectors": 0
+        },
+        {
+          "offset": 17592186036224,
+          "physical": 18421634818048,
+          "physical_lba": 4497469438,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.45999500900507e-06,
+          "first_read_seconds": 5.8299629017710686e-06,
+          "device_read_sectors": 0
+        }
+      ],
+      "read_seconds": {
+        "min": 5.299923941493034e-06,
+        "median": 5.7300785556435585e-06,
+        "p95": 8.70006624609232e-06,
+        "max": 7.579999510198832e-05,
+        "count": 1003
+      },
+      "first_read_seconds": {
+        "min": 5.690031684935093e-06,
+        "median": 6.5999338403344154e-06,
+        "p95": 8.170027285814285e-06,
+        "max": 8.861103560775518e-05,
+        "count": 1003
+      }
+    },
+    "zero_read_counter_summary": {
+      "samples": 1003,
+      "no_reads_proven": 888,
+      "aggregate_counter_inconclusive": 115
+    },
+    "fiemap_before": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 131516,
+      "canonical_json_sha256": "0fc9c5c0e983a989602e03ada0623cf305491d46b7144c71ce935ba6c675725d",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 290816,
+          "length": 125829120,
+          "flags": 2048
+        },
+        {
+          "logical": 125829120,
+          "physical": 2013265920,
+          "length": 134217728,
+          "flags": 2048
+        },
+        {
+          "logical": 260046848,
+          "physical": 1879048192,
+          "length": 134217728,
+          "flags": 2048
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 17591800168448,
+          "physical": 18421785821184,
+          "length": 134217728,
+          "flags": 2048
+        },
+        {
+          "logical": 17591934386176,
+          "physical": 18421651603456,
+          "length": 134217728,
+          "flags": 2048
+        },
+        {
+          "logical": 17592068603904,
+          "physical": 18421517385728,
+          "length": 117436416,
+          "flags": 2049
+        }
+      ]
+    },
+    "samples_before": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 1003,
+      "canonical_json_sha256": "e4f9ec6e13aac329b51365777f3c9663b1917930a5d6282d81e7a0016f66bfe6",
+      "first_three": [
+        {
+          "offset": 0,
+          "physical": 290816,
+          "physical_lba": 71,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 7.650000043213367e-06,
+          "first_read_seconds": 2.6480061933398247e-05,
+          "device_read_sectors": 0,
+          "recipe_state": 0,
+          "raw_sha256": "316f072c18d6302eca41f7e47a2f527d92f21056d1e9381445cb2ee0450ebcdc",
+          "raw_read_seconds": 0.00015049101784825325
+        },
+        {
+          "offset": 7141371904,
+          "physical": 8047341568,
+          "physical_lba": 1964683,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": false,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 6.021000444889069e-06,
+          "first_read_seconds": 7.070018909871578e-06,
+          "device_read_sectors": 64,
+          "recipe_state": 0,
+          "raw_sha256": "ff4588e56d1a91083a5630a8dde0cbc98daa2d8398b4b1cf615de0d13890810c",
+          "raw_read_seconds": 4.842004273086786e-05
+        },
+        {
+          "offset": 10060894208,
+          "physical": 9373028352,
+          "physical_lba": 2288337,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.870009772479534e-06,
+          "first_read_seconds": 6.660004146397114e-06,
+          "device_read_sectors": 0,
+          "recipe_state": 0,
+          "raw_sha256": "6f7235816dad33f4f5aae4c5829e5a12927982eb3d70659560d9a72b87ef77b8",
+          "raw_read_seconds": 4.187994636595249e-05
+        }
+      ],
+      "last_three": [
+        {
+          "offset": 17564996214784,
+          "physical": 18416272154624,
+          "physical_lba": 4496160194,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.720066837966442e-06,
+          "first_read_seconds": 6.839982233941555e-06,
+          "device_read_sectors": 0,
+          "recipe_state": 0,
+          "raw_sha256": "ff56712ce364f52399c811835b58f52376f0ed30409f00d4445a3c1d7f8eb2ca",
+          "raw_read_seconds": 4.027003888040781e-05
+        },
+        {
+          "offset": 17579563110400,
+          "physical": 18400656838656,
+          "physical_lba": 4492347861,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 6.210058927536011e-06,
+          "first_read_seconds": 6.509944796562195e-06,
+          "device_read_sectors": 0,
+          "recipe_state": 0,
+          "raw_sha256": "5cf369ff4c38f239619895070ba85553b5f08e7836598ed56cfe1131469dfa3b",
+          "raw_read_seconds": 6.366102024912834e-05
+        },
+        {
+          "offset": 17592186036224,
+          "physical": 18421634818048,
+          "physical_lba": 4497469438,
+          "unwritten": true,
+          "aggregate_counter_proves_no_reads": true,
+          "file_sha256": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+          "read_seconds": 5.45999500900507e-06,
+          "first_read_seconds": 5.8299629017710686e-06,
+          "device_read_sectors": 0,
+          "recipe_state": 0,
+          "raw_sha256": "acdf04ccb0ebe05c032d2e201f50a4168efb8d16b608326771c46d3c40cd7644",
+          "raw_read_seconds": 4.236993845552206e-05
+        }
+      ],
+      "read_seconds": {
+        "min": 5.299923941493034e-06,
+        "median": 5.7300785556435585e-06,
+        "p95": 8.70006624609232e-06,
+        "max": 7.579999510198832e-05,
+        "count": 1003
+      },
+      "first_read_seconds": {
+        "min": 5.690031684935093e-06,
+        "median": 6.5999338403344154e-06,
+        "p95": 8.170027285814285e-06,
+        "max": 8.861103560775518e-05,
+        "count": 1003
+      },
+      "raw_read_seconds": {
+        "min": 2.86599388346076e-05,
+        "median": 3.284006379544735e-05,
+        "p95": 4.6490924432873726e-05,
+        "max": 0.00018702098168432713,
+        "count": 1003
+      }
+    },
+    "map_before": {
+      "recipe_bytes_checked": 4294967295,
+      "sha256": "318eea1453f3a536e42d9637db593982c5c297220b2019bd4b7ad08e88d91e4b",
+      "all_generated": true
+    },
+    "tool_result": {
+      "status": "verified",
+      "extent_count": 255929,
+      "extent_tree_depth": 2,
+      "file_size": 17592186040320,
+      "allocated_blocks_512": 34359744408,
+      "data_block_writes": 0,
+      "conversion_seconds": 4.74471,
+      "preflight_seconds": 84.8212,
+      "metadata_io_requested_bytes": 1048285208,
+      "metadata_io_write_calls": 255937
+    },
+    "metadata_device_written_bytes": 3096576,
+    "materialization_physical_growth": {
+      "backing": 0,
+      "map": 0,
+      "container": 0
+    },
+    "map_after": {
+      "recipe_bytes_checked": 4294967295,
+      "sha256": "318eea1453f3a536e42d9637db593982c5c297220b2019bd4b7ad08e88d91e4b",
+      "all_generated": true
+    },
+    "fiemap_after": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 132245,
+      "canonical_json_sha256": "702fe6e425664f9cc3d07bcfe8f2dbcd775af5bcbad2f9a23490eb0adfd37ce5",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 290816,
+          "length": 125829120,
+          "flags": 0
+        },
+        {
+          "logical": 125829120,
+          "physical": 2013265920,
+          "length": 134217728,
+          "flags": 0
+        },
+        {
+          "logical": 260046848,
+          "physical": 1879048192,
+          "length": 134217728,
+          "flags": 0
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 17591800168448,
+          "physical": 18421785821184,
+          "length": 134217728,
+          "flags": 0
+        },
+        {
+          "logical": 17591934386176,
+          "physical": 18421651603456,
+          "length": 134217728,
+          "flags": 0
+        },
+        {
+          "logical": 17592068603904,
+          "physical": 18421517385728,
+          "length": 117436416,
+          "flags": 1
+        }
+      ]
+    },
+    "map_final": {
+      "recipe_bytes_checked": 4294967295,
+      "sha256": "318eea1453f3a536e42d9637db593982c5c297220b2019bd4b7ad08e88d91e4b",
+      "all_generated": true
+    }
+  }
+}

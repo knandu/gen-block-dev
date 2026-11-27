@@ -1,0 +1,153 @@
+Start testing: Nov 26 04:12 UTC
+----------------------------------------------------------
+1/8 Testing: engine
+1/8 Test: engine
+Command: "<repository>/build/engine_tests"
+Directory: <repository>/build
+"engine" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+PASS generated
+  backing sectors before/after discard: 8/0
+PASS written/zero/discard
+PASS dictionaries
+PASS sparse/ranges
+PASS errors/locking
+PASS request boundary
+PASS failed write ordering
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"engine" end time: Nov 26 04:12 UTC
+"engine" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/8 Testing: cli
+2/8 Test: cli
+Command: "/usr/bin/python3" "<repository>/tests/cli_test.py" "<repository>/build/genblock"
+Directory: <repository>/build
+"cli" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+PASS CLI lifecycle, range validation, dictionaries, and restart
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"cli" end time: Nov 26 04:12 UTC
+"cli" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/8 Testing: capacity_harness
+3/8 Test: capacity_harness
+Command: "/usr/bin/python3" "<repository>/tests/ext4_capacity_test.py"
+Directory: <repository>/build
+"capacity_harness" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.311s
+
+OK
+<end of output>
+Test time =   0.37 sec
+----------------------------------------------------------
+Test Passed.
+"capacity_harness" end time: Nov 26 04:12 UTC
+"capacity_harness" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/8 Testing: materialize_file
+4/8 Test: materialize_file
+Command: "/usr/bin/python3" "<repository>/tests/materialize_file_test.py"
+Directory: <repository>/build
+"materialize_file" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.278s
+
+OK
+<end of output>
+Test time =   0.32 sec
+----------------------------------------------------------
+Test Passed.
+"materialize_file" end time: Nov 26 04:12 UTC
+"materialize_file" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/8 Testing: ext4_offline_images
+5/8 Test: ext4_offline_images
+Command: "/usr/bin/python3" "<repository>/tests/ext4_offline_test.py" "<repository>/build/procedural-ext4-materialize"
+Directory: <repository>/build
+"ext4_offline_images" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+.................................
+----------------------------------------------------------------------
+Ran 33 tests in 3.475s
+
+OK
+<end of output>
+Test time =   3.53 sec
+----------------------------------------------------------
+Test Passed.
+"ext4_offline_images" end time: Nov 26 04:12 UTC
+"ext4_offline_images" time elapsed: 00:00:03
+----------------------------------------------------------
+
+6/8 Testing: ublk_integration
+6/8 Test: ublk_integration
+Command: "/usr/bin/python3" "<repository>/tests/integration.py" "<repository>/build/genblock"
+Directory: <repository>/build
+"ublk_integration" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+PASS ublk read/write/flush/discard/zero/ext4/mount/teardown
+<end of output>
+Test time =   0.25 sec
+----------------------------------------------------------
+Test Passed.
+"ublk_integration" end time: Nov 26 04:12 UTC
+"ublk_integration" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/8 Testing: materialization_integration
+7/8 Test: materialization_integration
+Command: "/usr/bin/python3" "<repository>/tests/ext4_materialization.py" "--run" "--binary" "<repository>/build/genblock" "--storage" "<repository>/build" "--smoke"
+Directory: <repository>/build
+"materialization_integration" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+{"geometry": "normal", "failed": false, "cleanup_ok": true}
+<end of output>
+Test time =   0.51 sec
+----------------------------------------------------------
+Test Passed.
+"materialization_integration" end time: Nov 26 04:12 UTC
+"materialization_integration" time elapsed: 00:00:00
+----------------------------------------------------------
+
+8/8 Testing: ext4_offline_integration
+8/8 Test: ext4_offline_integration
+Command: "/usr/bin/python3" "<repository>/tests/ext4_offline_integration.py" "--run" "--binary" "<repository>/build/genblock" "--materializer" "<repository>/build/procedural-ext4-materialize" "--storage" "<repository>/build" "--negative-tests"
+Directory: <repository>/build
+"ext4_offline_integration" start time: Nov 26 04:12 UTC
+Output:
+----------------------------------------------------------
+{"failed": false, "cleanup_ok": true, "file_bytes": 67108864}
+<end of output>
+Test time =   0.93 sec
+----------------------------------------------------------
+Test Passed.
+"ext4_offline_integration" end time: Nov 26 04:12 UTC
+"ext4_offline_integration" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Nov 26 04:12 UTC
+
+privileged =   1.69 sec*proc
+

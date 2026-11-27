@@ -1,0 +1,55 @@
+dumpe2fs 1.47.0 (5-Feb-2023)
+Filesystem volume name:   <none>
+Last mounted on:          <not available>
+Filesystem UUID:          04307ad6-0b08-4806-ad00-27f8fd951c50
+Filesystem magic number:  0xEF53
+Filesystem revision #:    1 (dynamic)
+Filesystem features:      has_journal ext_attr dir_index filetype meta_bg extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize bigalloc metadata_csum
+Filesystem flags:         signed_directory_hash 
+Default mount options:    user_xattr acl
+Filesystem state:         clean
+Errors behavior:          Continue
+Filesystem OS type:       Linux
+Inode count:              256
+Block count:              262144
+Reserved block count:     13107
+Overhead clusters:        516
+Free blocks:              253856
+Free inodes:              245
+First block:              0
+Block size:               4096
+Cluster size:             65536
+Group descriptor size:    64
+Blocks per group:         524288
+Clusters per group:       32768
+Inodes per group:         256
+Inode blocks per group:   16
+Flex block group size:    16
+Filesystem created:       Thu Nov 26 04:26:02 2026
+Last mount time:          n/a
+Last write time:          Thu Nov 26 04:26:02 2026
+Mount count:              0
+Maximum mount count:      -1
+Last checked:             Thu Nov 26 04:26:02 2026
+Check interval:           0 (<none>)
+Lifetime writes:          9 kB
+Reserved blocks uid:      0 (user root)
+Reserved blocks gid:      0 (group root)
+First inode:              11
+Inode size:	          256
+Required extra isize:     32
+Desired extra isize:      32
+Journal inode:            8
+Default directory hash:   half_md4
+Directory Hash Seed:      fa2e946d-350c-4301-a317-47ab81a67b3d
+Journal backup:           inode blocks
+Checksum type:            crc32c
+Checksum:                 0xc551d9ec
+Journal features:         (none)
+Total journal size:       32M
+Total journal blocks:     8192
+Max transaction length:   8192
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            0
+

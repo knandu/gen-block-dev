@@ -1,0 +1,7 @@
+debugfs 1.47.0 (5-Feb-2023)
+debugfs: write /dev/null /legacy
+Allocated inode: 19
+debugfs: set_inode_field /legacy flags 0
+debugfs: set_inode_field /legacy block[0] 0
+debugfs: set_inode_field /legacy block[1] 0
+debugfs: set_inode_field /legacy size 4096

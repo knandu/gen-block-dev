@@ -1,0 +1,9 @@
+e2fsck 1.47.0 (5-Feb-2023)
+Warning!  /proc/self/fd/9 is in use.
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/proc/self/fd/9: 20/256 files (5.0% non-contiguous), 25390/262144 blocks
+dry_run: UUID eaa202bb-cd29-4ee2-86c6-e58ee49e75ed, inode 12, 67108864 bytes, 1 on-disk extents, depth 0

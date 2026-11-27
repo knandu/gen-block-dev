@@ -1,0 +1,136 @@
+{
+  "evidence_kind": "sanitized abridged observation, not an actionable manifest",
+  "source_file_sha256": "13a4845bd0b34dd78b5353812160586f4c468fdf54fda2af6f7687f5bd11d526",
+  "observation": {
+    "tool_version": "0.1.0",
+    "libext2fs_version": "1.47.0",
+    "timestamp_unix_seconds": 1795667159,
+    "status": "inspected",
+    "command_line": [
+      "<materializer>",
+      "inspect",
+      "--device",
+      "/dev/ublkb0",
+      "--path",
+      "/target",
+      "--json-output",
+      "<results>/inspect.json"
+    ],
+    "filesystem_uuid": "fa01fb35-67c2-49a0-b750-3900c854ca36",
+    "path": "/target",
+    "inode": 12,
+    "inode_generation": 793332596,
+    "file_type": "regular",
+    "file_size": 34359738368,
+    "allocated_blocks_512": 67108880,
+    "filesystem_block_size": 4096,
+    "bigalloc": false,
+    "cluster_size": 4096,
+    "clean_state": 1,
+    "has_journal": true,
+    "journal_replay_required": false,
+    "extent_tree_depth": 1,
+    "extent_count": 482,
+    "unwritten_extent_count": 482,
+    "initialized_extent_count": 0,
+    "hole_count": 0,
+    "eligible": true,
+    "reasons": [],
+    "data_block_writes": 0,
+    "physical_mappings_changed": false,
+    "apparent_bytes_represented": 34359738368,
+    "filesystem_blocks_represented": 8388608,
+    "safety_checks": {
+      "extents do not exactly cover the file": true,
+      "external/missing journal unsupported": true,
+      "filesystem is not clean": true,
+      "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+      "journal replay/orphan recovery required": true,
+      "offline device/image identity and exclusive claim": true,
+      "read-only global integrity/ownership preflight": true,
+      "requires ext4 extents and an internal journal": true,
+      "reserved inode unsupported": true,
+      "target contains initialized extents": true,
+      "target does not use extents": true,
+      "target has holes": true,
+      "target is not a regular file": true,
+      "target must be a live single-link inode": true,
+      "target must be nonempty and block aligned": true,
+      "unsupported compatible filesystem features": true,
+      "unsupported incompatible filesystem features": true,
+      "unsupported inode flags (including encryption/inline/verity/compression)": true,
+      "unsupported read-only-compatible filesystem features": true
+    },
+    "preflight_seconds": 0.00912942,
+    "conversion_seconds": 0,
+    "metadata_io_requested_bytes": 0,
+    "metadata_io_write_calls": 0,
+    "expected_metadata_byte_ranges": [
+      {
+        "offset": 1024,
+        "length": 1024
+      },
+      {
+        "offset": 139264,
+        "length": 4096
+      },
+      {
+        "offset": 126119936,
+        "length": 4096
+      },
+      {
+        "offset": 134225920,
+        "length": 4096
+      }
+    ],
+    "inode_metadata_byte_range": {
+      "offset": 142080,
+      "length": 256
+    },
+    "extents": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 482,
+      "canonical_json_sha256": "7d6a86f5c9f7a6c1c348917d6697dbe2c1d7fe926868abc6e7c4dbe1abee79d9",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 71,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 30720,
+          "physical": 491520,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 61440,
+          "physical": 522240,
+          "length": 2048,
+          "unwritten": true
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 8349696,
+          "physical": 8880128,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 8380416,
+          "physical": 8910848,
+          "length": 2048,
+          "unwritten": true
+        },
+        {
+          "logical": 8382464,
+          "physical": 8847360,
+          "length": 6144,
+          "unwritten": true
+        }
+      ]
+    }
+  }
+}

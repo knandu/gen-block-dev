@@ -1,0 +1,2 @@
+inspected: UUID eaa202bb-cd29-4ee2-86c6-e58ee49e75ed, inode 15, 1048576 bytes, 2 on-disk extents, depth 0
+INELIGIBLE: target contains initialized extents

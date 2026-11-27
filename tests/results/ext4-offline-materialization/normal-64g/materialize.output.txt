@@ -1,0 +1,12 @@
+e2fsck 1.47.0 (5-Feb-2023)
+Warning!  /proc/self/fd/9 is in use.
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/proc/self/fd/9: 12/16384 files (0.0% non-contiguous), 8521772/16777216 blocks
+verified: UUID fa01fb35-67c2-49a0-b750-3900c854ca36, inode 12, 34359738368 bytes, 482 on-disk extents, depth 1
+No further conversion: target contains initialized extents
+Manifest: <results>/materialize.json
+Metadata I/O requested: 1974292 bytes; target data-block writes: 0

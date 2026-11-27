@@ -187,9 +187,26 @@ See [large-file materialization](docs/ext4-large-file-materialization.md) for
 the reusable `tools/materialize-file.py` tool, measured ext4 preallocation
 costs, unwritten zero-read behavior, and the tested SetValidData boundary.
 
+### Experimental offline ext4 materialization
+
+The optional `procedural-ext4-materialize` tool converts fully allocated
+unwritten extents into initialized extents without writing the file's data
+blocks. Subsequent ordinary ext4 reads expose the existing contents associated
+with the same physical device blocks, including stable GENERATED data.
+It operates through the unmounted block device, not backing/map files.
+**Offline-only, no rollback, disposable test filesystems only.** This is not
+a supported Linux SetValidData implementation.
+
+Install `libext2fs-dev` to enable the optional build; use
+`-DGENBLOCK_WITH_EXT2FS=OFF` to omit it. See the
+[design and safety model](docs/ext4-offline-materialization.md) and
+[commands, measurements, and limitations](docs/ext4-materialization-testing.md).
+
 ## Tests and validation status
 
-`ctest` normally runs engine, CLI, capacity-collector, and file-allocation tests without root.
+`ctest` normally runs engine, CLI, capacity-collector, file-allocation, and
+optional offline-image tests without root. Image tests skip clearly if
+e2fsprogs utilities or permissions to inspect active loop bindings are missing.
 Engine tests cover
 states 0/1/2/8/9, generated restart stability and a fixed generator vector,
 backing authority, discard/zero distinction, dictionary wraparound and growth,
@@ -251,15 +268,13 @@ compression, deduplication, snapshots, or remote backing are included.
 
 `include/genblock/` holds small engine/adapter interfaces; `src/` holds the
 engine, sector boundary, CLI, and ublk implementation. `tests/` contains engine,
-CLI, and opt-in integration tests. `docs/design.md` documents the on-disk format.
-CMake builds and installs `genblock`.
+CLI, opt-in integration tests, and the explicitly privileged single-case
+`ext4_capacity.py` experiment harness. `docs/design.md` documents the on-disk format.
+CMake builds and installs `genblock` and, when its dependency is available,
+the separate `tools/ext4_materialize.cpp` executable.
 
-The explicitly privileged `tests/ext4_capacity.py` harness measures filesystem
-capacity, timing, and physical allocation; its evidence is under `tests/results/`.
-
-`tools/materialize-file.py` and `tests/ext4_materialization.py` implement and
-measure file preallocation without bulk data writes.
-
-MIT licensed; see [LICENSE](LICENSE). libublksrv and liburing are separately
-installed dependencies under their own licenses. The project has no employer
-affiliation.
+MIT licensed; see [LICENSE](LICENSE). libublksrv, liburing, and optional
+libext2fs/libcom_err are separately installed dependencies under their own
+licenses. See the [libext2fs licensing note](docs/ext4-offline-materialization.md#licensing)
+before distributing the optional linked executable. The project has no
+employer affiliation.

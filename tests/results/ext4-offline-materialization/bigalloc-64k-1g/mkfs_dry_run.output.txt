@@ -1,0 +1,3 @@
+mke2fs 1.47.0 (5-Feb-2023)
+Creating filesystem with 262144 4k blocks and 256 inodes
+

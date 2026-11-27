@@ -1,5 +1,6 @@
 """Nonprivileged checks for experiment evidence collection and bounded commands."""
 
+import hashlib
 import pathlib
 import shutil
 import signal
@@ -8,9 +9,48 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import ext4_capacity
+import ext4_offline_integration
 
+
+class FileReadObservationTests(unittest.TestCase):
+    def observe_zero(self, data, sectors):
+        samples = [dict(offset=0)]
+        with mock.patch.object(ext4_offline_integration.os, "open", return_value=9), \
+                mock.patch.object(ext4_offline_integration.os, "close"), \
+                mock.patch.object(ext4_offline_integration.observation, "direct_read",
+                                  return_value=(data, 0.001)), \
+                mock.patch.object(ext4_offline_integration.observation, "block_stats",
+                                  side_effect=[(0, 0, 0, 0), (1, sectors, 0, 0)]):
+            ext4_offline_integration.file_reads("unused-file", "unused-device", samples, True)
+        return samples[0]
+
+    def test_zero_read_with_metadata_activity_is_inconclusive_not_failure(self):
+        sample = self.observe_zero(bytes(4096), 8)
+        self.assertFalse(sample["aggregate_counter_proves_no_reads"])
+        self.assertEqual(sample["device_read_sectors"], 8)
+
+    def test_quiet_zero_read_proves_no_device_reads(self):
+        self.assertTrue(self.observe_zero(bytes(4096), 0)["aggregate_counter_proves_no_reads"])
+
+    def test_nonzero_unwritten_read_is_always_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "unwritten file read was nonzero"):
+            self.observe_zero(b"x" * 4096, 0)
+
+    def test_initialized_read_does_not_retain_unwritten_counter_flag(self):
+        data = b"x" * 4096
+        samples = [dict(offset=0, raw_sha256=hashlib.sha256(data).hexdigest(),
+                        aggregate_counter_proves_no_reads=True)]
+        with mock.patch.object(ext4_offline_integration.os, "open", return_value=9), \
+                mock.patch.object(ext4_offline_integration.os, "close"), \
+                mock.patch.object(ext4_offline_integration.observation, "direct_read",
+                                  return_value=(data, 0.001)), \
+                mock.patch.object(ext4_offline_integration.observation, "block_stats",
+                                  side_effect=[(0, 0, 0, 0), (1, 8, 0, 0)]):
+            ext4_offline_integration.file_reads("unused-file", "unused-device", samples, False)
+        self.assertNotIn("aggregate_counter_proves_no_reads", samples[0])
 
 @unittest.skipUnless(pathlib.Path("/usr/bin/time").exists() and shutil.which("timeout"),
                      "GNU time and timeout are needed for timing-harness checks")

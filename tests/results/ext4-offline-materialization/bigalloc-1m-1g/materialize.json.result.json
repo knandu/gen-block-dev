@@ -1,0 +1,89 @@
+{
+  "tool_version": "0.1.0",
+  "libext2fs_version": "1.47.0",
+  "timestamp_unix_seconds": 1795667168,
+  "status": "verified",
+  "command_line": [
+    "<materializer>",
+    "materialize",
+    "--device",
+    "/dev/ublkb0",
+    "--path",
+    "/target",
+    "--json-output",
+    "<results>/materialize.json",
+    "--confirm-offline-metadata-change"
+  ],
+  "filesystem_uuid": "2d0d6048-6fb3-4181-a6d8-0bf131dc73bd",
+  "path": "/target",
+  "inode": 12,
+  "inode_generation": 30554220,
+  "file_type": "regular",
+  "file_size": 67108864,
+  "allocated_blocks_512": 131072,
+  "filesystem_block_size": 4096,
+  "bigalloc": true,
+  "cluster_size": 1048576,
+  "clean_state": 1,
+  "has_journal": true,
+  "journal_replay_required": false,
+  "extent_tree_depth": 0,
+  "extent_count": 1,
+  "unwritten_extent_count": 0,
+  "initialized_extent_count": 1,
+  "hole_count": 0,
+  "eligible": false,
+  "reasons": [
+    "target contains initialized extents"
+  ],
+  "data_block_writes": 0,
+  "physical_mappings_changed": false,
+  "apparent_bytes_represented": 67108864,
+  "filesystem_blocks_represented": 16384,
+  "safety_checks": {
+    "extents do not exactly cover the file": true,
+    "external/missing journal unsupported": true,
+    "filesystem is not clean": true,
+    "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+    "invalid bigalloc cluster mapping": true,
+    "journal replay/orphan recovery required": true,
+    "requires ext4 extents and an internal journal": true,
+    "reserved inode unsupported": true,
+    "target contains initialized extents": false,
+    "target does not use extents": true,
+    "target has holes": true,
+    "target is not a regular file": true,
+    "target must be a live single-link inode": true,
+    "target must be nonempty and block aligned": true,
+    "unsupported compatible filesystem features": true,
+    "unsupported incompatible filesystem features": true,
+    "unsupported inode flags (including encryption/inline/verity/compression)": true,
+    "unsupported read-only-compatible filesystem features": true
+  },
+  "preflight_seconds": 0.0027243,
+  "conversion_seconds": 0.00194876,
+  "metadata_io_requested_bytes": 4114,
+  "metadata_io_write_calls": 7,
+  "expected_metadata_byte_ranges": [
+    {
+      "offset": 1024,
+      "length": 1024
+    },
+    {
+      "offset": 139264,
+      "length": 4096
+    }
+  ],
+  "inode_metadata_byte_range": {
+    "offset": 142080,
+    "length": 256
+  },
+  "extents": [
+    {
+      "logical": 0,
+      "physical": 8960,
+      "length": 16384,
+      "unwritten": false
+    }
+  ]
+}

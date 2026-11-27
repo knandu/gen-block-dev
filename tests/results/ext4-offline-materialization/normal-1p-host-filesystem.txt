@@ -1,0 +1,2 @@
+Filesystem     Type 1K-blocks    Used Available Use% Mounted on
+/dev/loop0     xfs  167690240 2241800 165448440   2% <experiment>/normal-1p-storage

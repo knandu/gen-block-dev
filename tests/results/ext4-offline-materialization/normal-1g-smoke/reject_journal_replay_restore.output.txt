@@ -1,0 +1,2 @@
+debugfs 1.47.0 (5-Feb-2023)
+Filesystem features: has_journal ext_attr dir_index filetype meta_bg extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize metadata_csum

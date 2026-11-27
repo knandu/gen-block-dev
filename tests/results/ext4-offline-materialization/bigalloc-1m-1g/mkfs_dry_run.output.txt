@@ -1,0 +1,6 @@
+mke2fs 1.47.0 (5-Feb-2023)
+
+Warning: bigalloc file systems with a cluster size greater than
+16 times the block size is considered experimental
+Creating filesystem with 262144 4k blocks and 256 inodes
+

@@ -1,0 +1,6 @@
+mke2fs 1.47.0 (5-Feb-2023)
+Creating filesystem with 2097152 4k blocks and 2048 inodes
+Filesystem UUID: 689fc10d-6724-479b-a4cb-6554dd4d3613
+Superblock backups stored on blocks: 
+	32768, 98304, 163840, 229376, 294912, 819200, 884736, 1605632
+

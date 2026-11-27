@@ -1,0 +1,140 @@
+{
+  "tool_version": "0.1.0",
+  "libext2fs_version": "1.47.0",
+  "timestamp_unix_seconds": 1795667164,
+  "status": "inspected",
+  "command_line": [
+    "<materializer>",
+    "inspect",
+    "--device",
+    "/dev/ublkb0",
+    "--path",
+    "/target",
+    "--json-output",
+    "<results>/inspect.json"
+  ],
+  "filesystem_uuid": "e6d269ea-6ed2-491e-b8fb-2353dc3c2466",
+  "path": "/target",
+  "inode": 12,
+  "inode_generation": 1490003580,
+  "file_type": "regular",
+  "file_size": 1073741824,
+  "allocated_blocks_512": 2097280,
+  "filesystem_block_size": 4096,
+  "bigalloc": true,
+  "cluster_size": 65536,
+  "clean_state": 1,
+  "has_journal": true,
+  "journal_replay_required": false,
+  "extent_tree_depth": 1,
+  "extent_count": 9,
+  "unwritten_extent_count": 9,
+  "initialized_extent_count": 0,
+  "hole_count": 0,
+  "eligible": true,
+  "reasons": [],
+  "data_block_writes": 0,
+  "physical_mappings_changed": false,
+  "apparent_bytes_represented": 1073741824,
+  "filesystem_blocks_represented": 262144,
+  "safety_checks": {
+    "extents do not exactly cover the file": true,
+    "external/missing journal unsupported": true,
+    "filesystem is not clean": true,
+    "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+    "invalid bigalloc cluster mapping": true,
+    "journal replay/orphan recovery required": true,
+    "offline device/image identity and exclusive claim": true,
+    "read-only global integrity/ownership preflight": true,
+    "requires ext4 extents and an internal journal": true,
+    "reserved inode unsupported": true,
+    "target contains initialized extents": true,
+    "target does not use extents": true,
+    "target has holes": true,
+    "target is not a regular file": true,
+    "target must be a live single-link inode": true,
+    "target must be nonempty and block aligned": true,
+    "unsupported compatible filesystem features": true,
+    "unsupported incompatible filesystem features": true,
+    "unsupported inode flags (including encryption/inline/verity/compression)": true,
+    "unsupported read-only-compatible filesystem features": true
+  },
+  "preflight_seconds": 0.00249293,
+  "conversion_seconds": 0,
+  "metadata_io_requested_bytes": 0,
+  "metadata_io_write_calls": 0,
+  "expected_metadata_byte_ranges": [
+    {
+      "offset": 1024,
+      "length": 1024
+    },
+    {
+      "offset": 40960,
+      "length": 4096
+    },
+    {
+      "offset": 2147549184,
+      "length": 4096
+    }
+  ],
+  "inode_metadata_byte_range": {
+    "offset": 43776,
+    "length": 256
+  },
+  "extents": [
+    {
+      "logical": 0,
+      "physical": 526336,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 30720,
+      "physical": 557056,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 61440,
+      "physical": 587776,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 92160,
+      "physical": 618496,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 122880,
+      "physical": 649216,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 153600,
+      "physical": 679936,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 184320,
+      "physical": 710656,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 215040,
+      "physical": 741376,
+      "length": 30720,
+      "unwritten": true
+    },
+    {
+      "logical": 245760,
+      "physical": 772096,
+      "length": 16384,
+      "unwritten": true
+    }
+  ]
+}

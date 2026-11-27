@@ -1,0 +1,134 @@
+{
+  "evidence_kind": "sanitized abridged observation, not an actionable manifest",
+  "source_file_sha256": "0c45347b2a307aa18b8e4fe5072182dacebd71d3d49c3128e50a6bd55f7a155c",
+  "observation": {
+    "tool_version": "0.1.0",
+    "libext2fs_version": "1.47.0",
+    "timestamp_unix_seconds": 1795667166,
+    "status": "verified",
+    "command_line": [
+      "<materializer>",
+      "materialize",
+      "--device",
+      "/dev/ublkb0",
+      "--path",
+      "/target",
+      "--json-output",
+      "<results>/materialize.json",
+      "--confirm-offline-metadata-change"
+    ],
+    "filesystem_uuid": "faac6595-c755-40cb-80f6-cf9864953f90",
+    "path": "/target",
+    "inode": 12,
+    "inode_generation": 3865328020,
+    "file_type": "regular",
+    "file_size": 34359738368,
+    "allocated_blocks_512": 67108992,
+    "filesystem_block_size": 4096,
+    "bigalloc": true,
+    "cluster_size": 65536,
+    "clean_state": 1,
+    "has_journal": true,
+    "journal_replay_required": false,
+    "extent_tree_depth": 1,
+    "extent_count": 282,
+    "unwritten_extent_count": 0,
+    "initialized_extent_count": 282,
+    "hole_count": 0,
+    "eligible": false,
+    "reasons": [
+      "target contains initialized extents"
+    ],
+    "data_block_writes": 0,
+    "physical_mappings_changed": false,
+    "apparent_bytes_represented": 34359738368,
+    "filesystem_blocks_represented": 8388608,
+    "safety_checks": {
+      "extents do not exactly cover the file": true,
+      "external/missing journal unsupported": true,
+      "filesystem is not clean": true,
+      "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+      "invalid bigalloc cluster mapping": true,
+      "journal replay/orphan recovery required": true,
+      "requires ext4 extents and an internal journal": true,
+      "reserved inode unsupported": true,
+      "target contains initialized extents": false,
+      "target does not use extents": true,
+      "target has holes": true,
+      "target is not a regular file": true,
+      "target must be a live single-link inode": true,
+      "target must be nonempty and block aligned": true,
+      "unsupported compatible filesystem features": true,
+      "unsupported incompatible filesystem features": true,
+      "unsupported inode flags (including encryption/inline/verity/compression)": true,
+      "unsupported read-only-compatible filesystem features": true
+    },
+    "preflight_seconds": 0.00305636,
+    "conversion_seconds": 0.00420451,
+    "metadata_io_requested_bytes": 1155092,
+    "metadata_io_write_calls": 289,
+    "expected_metadata_byte_ranges": [
+      {
+        "offset": 1024,
+        "length": 1024
+      },
+      {
+        "offset": 139264,
+        "length": 4096
+      },
+      {
+        "offset": 2147549184,
+        "length": 4096
+      }
+    ],
+    "inode_metadata_byte_range": {
+      "offset": 142080,
+      "length": 256
+    },
+    "extents": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 282,
+      "canonical_json_sha256": "d2f5a936e910b250d8ca621d330eccfbdd2236386455e900244723fd0e905cee",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 592,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 30720,
+          "physical": 31312,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 61440,
+          "physical": 62032,
+          "length": 30720,
+          "unwritten": false
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 8306688,
+          "physical": 8450592,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 8337408,
+          "physical": 8481312,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 8368128,
+          "physical": 8512032,
+          "length": 20480,
+          "unwritten": false
+        }
+      ]
+    }
+  }
+}

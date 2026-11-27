@@ -1,0 +1,55 @@
+dumpe2fs 1.47.0 (5-Feb-2023)
+Filesystem volume name:   <none>
+Last mounted on:          <not available>
+Filesystem UUID:          f7ea32b8-55de-4789-a6ec-85a0710d4a4d
+Filesystem magic number:  0xEF53
+Filesystem revision #:    1 (dynamic)
+Filesystem features:      has_journal ext_attr dir_index filetype meta_bg extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize metadata_csum
+Filesystem flags:         signed_directory_hash 
+Default mount options:    user_xattr acl
+Filesystem state:         clean
+Errors behavior:          Continue
+Filesystem OS type:       Linux
+Inode count:              262144
+Block count:              268435456
+Reserved block count:     13421772
+Overhead clusters:        295315
+Free blocks:              268140135
+Free inodes:              262133
+First block:              0
+Block size:               4096
+Fragment size:            4096
+Group descriptor size:    64
+Blocks per group:         32768
+Fragments per group:      32768
+Inodes per group:         32
+Inode blocks per group:   2
+Flex block group size:    16
+Filesystem created:       Thu Nov 26 04:26:13 2026
+Last mount time:          n/a
+Last write time:          Thu Nov 26 04:26:13 2026
+Mount count:              0
+Maximum mount count:      -1
+Last checked:             Thu Nov 26 04:26:13 2026
+Check interval:           0 (<none>)
+Lifetime writes:          2129 kB
+Reserved blocks uid:      0 (user root)
+Reserved blocks gid:      0 (group root)
+First inode:              11
+Inode size:	          256
+Required extra isize:     32
+Desired extra isize:      32
+Journal inode:            8
+Default directory hash:   half_md4
+Directory Hash Seed:      cb4c477c-d2d6-4ba7-aab8-6c924c1f4bb5
+Journal backup:           inode blocks
+Checksum type:            crc32c
+Checksum:                 0x04dbc4f5
+Journal features:         (none)
+Total journal size:       1024M
+Total journal blocks:     262144
+Max transaction length:   262144
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            0
+

@@ -7,6 +7,7 @@ endif()
 
 option(GENBLOCK_WITH_UBLK "Build the libublksrv adapter" ON)
 option(GENBLOCK_PRIVILEGED_TESTS "Enable destructive tests on a newly created ublk device" OFF)
+option(GENBLOCK_WITH_EXT2FS "Build experimental offline ext4 materialization when libext2fs is available" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,6 +35,24 @@ if(GENBLOCK_WITH_UBLK)
     target_compile_definitions(genblock PRIVATE GENBLOCK_WITH_UBLK=1)
 endif()
 
+if(GENBLOCK_WITH_EXT2FS)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(EXT2FS QUIET ext2fs)
+    endif()
+    find_path(EXT2FS_INCLUDE_DIR ext2fs/ext2fs.h HINTS ${EXT2FS_INCLUDE_DIRS})
+    find_library(EXT2FS_LIBRARY ext2fs HINTS ${EXT2FS_LIBRARY_DIRS})
+    find_library(COM_ERR_LIBRARY com_err)
+    if(EXT2FS_INCLUDE_DIR AND EXT2FS_LIBRARY AND COM_ERR_LIBRARY)
+        add_executable(procedural-ext4-materialize tools/ext4_materialize.cpp)
+        target_include_directories(procedural-ext4-materialize SYSTEM PRIVATE ${EXT2FS_INCLUDE_DIR})
+        target_link_libraries(procedural-ext4-materialize PRIVATE ${EXT2FS_LIBRARY} ${COM_ERR_LIBRARY})
+        install(TARGETS procedural-ext4-materialize RUNTIME DESTINATION bin)
+    else()
+        message(STATUS "Offline ext4 materialization disabled: install libext2fs development headers/libraries")
+    endif()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(engine_tests tests/engine_tests.cpp)
@@ -45,6 +64,11 @@ if(BUILD_TESTING)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_capacity_test.py)
     add_test(NAME materialize_file COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/materialize_file_test.py)
+    if(TARGET procedural-ext4-materialize)
+        add_test(NAME ext4_offline_images COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_offline_test.py $<TARGET_FILE:procedural-ext4-materialize>)
+        set_tests_properties(ext4_offline_images PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+    endif()
     if(GENBLOCK_PRIVILEGED_TESTS)
         if(NOT GENBLOCK_WITH_UBLK)
             message(FATAL_ERROR "Privileged tests require GENBLOCK_WITH_UBLK=ON")
@@ -58,6 +82,15 @@ if(BUILD_TESTING)
             --storage ${CMAKE_CURRENT_BINARY_DIR} --smoke)
         set_tests_properties(materialization_integration PROPERTIES
             SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+        if(TARGET procedural-ext4-materialize)
+            add_test(NAME ext4_offline_integration COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_offline_integration.py
+                --run --binary $<TARGET_FILE:genblock>
+                --materializer $<TARGET_FILE:procedural-ext4-materialize>
+                --storage ${CMAKE_CURRENT_BINARY_DIR} --negative-tests)
+            set_tests_properties(ext4_offline_integration PROPERTIES
+                SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+        endif()
     endif()
 endif()
 

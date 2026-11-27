@@ -1,0 +1,25 @@
+Internal ctest changing into directory: <experiment>/build
+Test project <experiment>/build
+    Start 1: engine
+1/8 Test #1: engine ...........................   Passed    0.02 sec
+    Start 2: cli
+2/8 Test #2: cli ..............................   Passed    0.07 sec
+    Start 3: capacity_harness
+3/8 Test #3: capacity_harness .................   Passed    0.40 sec
+    Start 4: materialize_file
+4/8 Test #4: materialize_file .................   Passed    0.32 sec
+    Start 5: ext4_offline_images
+5/8 Test #5: ext4_offline_images ..............   Passed    3.88 sec
+    Start 6: ublk_integration
+6/8 Test #6: ublk_integration .................   Passed    0.25 sec
+    Start 7: materialization_integration
+7/8 Test #7: materialization_integration ......   Passed    0.51 sec
+    Start 8: ext4_offline_integration
+8/8 Test #8: ext4_offline_integration .........   Passed    0.93 sec
+
+100% tests passed, 0 tests failed out of 8
+
+Label Time Summary:
+privileged    =   1.69 sec*proc (3 tests)
+
+Total Test time (real) =   6.37 sec

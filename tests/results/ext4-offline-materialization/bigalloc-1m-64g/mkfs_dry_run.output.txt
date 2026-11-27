@@ -1,0 +1,9 @@
+mke2fs 1.47.0 (5-Feb-2023)
+
+Warning: bigalloc file systems with a cluster size greater than
+16 times the block size is considered experimental
+Creating filesystem with 16777216 4k blocks and 16384 inodes
+Filesystem UUID: bfe3c08e-fdd7-4b20-b1fd-a37a726d08bd
+Superblock backups stored on blocks: 
+	8388608
+

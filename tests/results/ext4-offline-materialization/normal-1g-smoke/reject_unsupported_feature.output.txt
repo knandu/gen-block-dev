@@ -1,0 +1,2 @@
+inspected: UUID eaa202bb-cd29-4ee2-86c6-e58ee49e75ed, inode 12, 67108864 bytes, 1 on-disk extents, depth 0
+INELIGIBLE: unsupported incompatible filesystem features

@@ -1,0 +1,41 @@
+6.8.0-147-generic
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=noble
+LOGO=ubuntu-logo
+mke2fs 1.47.0 (5-Feb-2023)
+	Using EXT2FS Library version 1.47.0
+e2fsck 1.47.0 (5-Feb-2023)
+	Using EXT2FS Library version 1.47.0, 5-Feb-2023
+1.47.0
+fallocate from util-linux 2.39.3
+c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+Copyright (C) 2023 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+cmake version 3.28.3
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+16
+               total        used        free      shared  buff/cache   available
+Mem:            62Gi       1.8Gi        59Gi       4.0Mi       2.3Gi        60Gi
+Swap:             0B          0B          0B
+libublksrv 1.9
+6d0d922614ec18e6f2b5d476af8d540a1d9c1de8
+liburing 2.5
+0e7b36cb8ebcad9aa77e6d2e5405e52d73e6b6e2aec90c2be117519e40b824c5  src/engine.cpp
+fd713c1575d3746a88efdb9134062fb47949bec4c381ade6a5f6c6ad07caf553  src/request.cpp
+ad73ac34571b6bc49296bc9bb2d0cb57aef331fa6bfbc1cdcfb545d4d5dba108  src/ublk.cpp
+91a4e58b3f7752b3267e3a9b8f93c3e49539015ee0fdb92efe1d0832fd1d7517  src/main.cpp
+
+Linux <redacted-host> 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64

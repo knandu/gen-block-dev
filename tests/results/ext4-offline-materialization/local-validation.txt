@@ -1,0 +1,48 @@
+Sanitized local final-build output; paths replaced with <repository>.
+Ordinary image tests are unprivileged. Full command output is retained externally.
+
+cmake --build build-offline
+[1/2] Building CXX object CMakeFiles/procedural-ext4-materialize.dir/tools/ext4_materialize.cpp.o
+[2/2] Linking CXX executable procedural-ext4-materialize
+ctest --test-dir build-offline --output-on-failure
+    Start 1: engine
+1/5 Test #1: engine ...........................   Passed    0.12 sec
+    Start 2: cli
+2/5 Test #2: cli ..............................   Passed    0.31 sec
+    Start 3: capacity_harness
+3/5 Test #3: capacity_harness .................   Passed    0.70 sec
+    Start 4: materialize_file
+4/5 Test #4: materialize_file .................   Passed    0.98 sec
+    Start 5: ext4_offline_images
+5/5 Test #5: ext4_offline_images ..............   Passed    6.13 sec
+100% tests passed, 0 tests failed out of 5
+Total Test time (real) =   8.35 sec
+
+cmake --build build-offline-sanitize
+[1/2] Building CXX object CMakeFiles/procedural-ext4-materialize.dir/tools/ext4_materialize.cpp.o
+[2/2] Linking CXX executable procedural-ext4-materialize
+ctest --test-dir build-offline-sanitize --output-on-failure
+    Start 1: engine
+1/5 Test #1: engine ...........................   Passed    0.17 sec
+    Start 2: cli
+2/5 Test #2: cli ..............................   Passed    0.60 sec
+    Start 3: capacity_harness
+3/5 Test #3: capacity_harness .................   Passed    0.61 sec
+    Start 4: materialize_file
+4/5 Test #4: materialize_file .................   Passed    0.96 sec
+    Start 5: ext4_offline_images
+5/5 Test #5: ext4_offline_images ..............   Passed    7.24 sec
+100% tests passed, 0 tests failed out of 5
+Total Test time (real) =   9.70 sec
+
+ctest --test-dir build-offline-disabled --output-on-failure
+    Start 1: engine
+1/4 Test #1: engine ...........................   Passed    0.14 sec
+    Start 2: cli
+2/4 Test #2: cli ..............................   Passed    0.26 sec
+    Start 3: capacity_harness
+3/4 Test #3: capacity_harness .................   Passed    0.61 sec
+    Start 4: materialize_file
+4/4 Test #4: materialize_file .................   Passed    0.98 sec
+100% tests passed, 0 tests failed out of 4
+Total Test time (real) =   2.09 sec

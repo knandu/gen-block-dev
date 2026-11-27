@@ -1,0 +1,87 @@
+{
+  "tool_version": "0.1.0",
+  "libext2fs_version": "1.47.0",
+  "timestamp_unix_seconds": 1795669704,
+  "status": "inspected",
+  "command_line": [
+    "<materializer>",
+    "inspect",
+    "--device",
+    "/dev/ublkb0",
+    "--path",
+    "/target",
+    "--json-output",
+    "<case>-results/reject_symlink_inventory.json"
+  ],
+  "filesystem_uuid": "eaa202bb-cd29-4ee2-86c6-e58ee49e75ed",
+  "path": "/target",
+  "inode": 12,
+  "inode_generation": 1018872367,
+  "file_type": "regular",
+  "file_size": 67108864,
+  "allocated_blocks_512": 131072,
+  "filesystem_block_size": 4096,
+  "bigalloc": false,
+  "cluster_size": 4096,
+  "clean_state": 1,
+  "has_journal": true,
+  "journal_replay_required": false,
+  "extent_tree_depth": 0,
+  "extent_count": 1,
+  "unwritten_extent_count": 1,
+  "initialized_extent_count": 0,
+  "hole_count": 0,
+  "eligible": true,
+  "reasons": [],
+  "data_block_writes": 0,
+  "physical_mappings_changed": false,
+  "apparent_bytes_represented": 67108864,
+  "filesystem_blocks_represented": 16384,
+  "safety_checks": {
+    "extents do not exactly cover the file": true,
+    "external/missing journal unsupported": true,
+    "filesystem is not clean": true,
+    "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+    "journal replay/orphan recovery required": true,
+    "offline device/image identity and exclusive claim": true,
+    "read-only global integrity/ownership preflight": true,
+    "requires ext4 extents and an internal journal": true,
+    "reserved inode unsupported": true,
+    "target contains initialized extents": true,
+    "target does not use extents": true,
+    "target has holes": true,
+    "target is not a regular file": true,
+    "target must be a live single-link inode": true,
+    "target must be nonempty and block aligned": true,
+    "unsupported compatible filesystem features": true,
+    "unsupported incompatible filesystem features": true,
+    "unsupported inode flags (including encryption/inline/verity/compression)": true,
+    "unsupported read-only-compatible filesystem features": true
+  },
+  "preflight_seconds": 0.00248295,
+  "conversion_seconds": 0,
+  "metadata_io_requested_bytes": 0,
+  "metadata_io_write_calls": 0,
+  "expected_metadata_byte_ranges": [
+    {
+      "offset": 1024,
+      "length": 1024
+    },
+    {
+      "offset": 73728,
+      "length": 4096
+    }
+  ],
+  "inode_metadata_byte_range": {
+    "offset": 76544,
+    "length": 256
+  },
+  "extents": [
+    {
+      "logical": 0,
+      "physical": 39,
+      "length": 16384,
+      "unwritten": true
+    }
+  ]
+}

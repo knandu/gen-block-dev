@@ -1,0 +1,55 @@
+dumpe2fs 1.47.0 (5-Feb-2023)
+Filesystem volume name:   <none>
+Last mounted on:          <not available>
+Filesystem UUID:          10666141-e17c-4a6b-b0c1-e1d0eccb8040
+Filesystem magic number:  0xEF53
+Filesystem revision #:    1 (dynamic)
+Filesystem features:      has_journal ext_attr dir_index filetype meta_bg extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize bigalloc metadata_csum
+Filesystem flags:         signed_directory_hash 
+Default mount options:    user_xattr acl
+Filesystem state:         clean
+Errors behavior:          Continue
+Filesystem OS type:       Linux
+Inode count:              16384
+Block count:              16777216
+Reserved block count:     838860
+Overhead clusters:        518
+Free blocks:              16644096
+Free inodes:              16373
+First block:              0
+Block size:               4096
+Cluster size:             1048576
+Group descriptor size:    64
+Blocks per group:         8388608
+Clusters per group:       32768
+Inodes per group:         8192
+Inode blocks per group:   512
+Flex block group size:    16
+Filesystem created:       Thu Nov 26 04:26:11 2026
+Last mount time:          n/a
+Last write time:          Thu Nov 26 04:26:11 2026
+Mount count:              0
+Maximum mount count:      -1
+Last checked:             Thu Nov 26 04:26:11 2026
+Check interval:           0 (<none>)
+Lifetime writes:          13 kB
+Reserved blocks uid:      0 (user root)
+Reserved blocks gid:      0 (group root)
+First inode:              11
+Inode size:	          256
+Required extra isize:     32
+Desired extra isize:      32
+Journal inode:            8
+Default directory hash:   half_md4
+Directory Hash Seed:      178ac73d-a555-4852-8e93-f261bd16d928
+Journal backup:           inode blocks
+Checksum type:            crc32c
+Checksum:                 0xf1020f39
+Journal features:         (none)
+Total journal size:       512M
+Total journal blocks:     131072
+Max transaction length:   131072
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            0
+

@@ -1,0 +1,179 @@
+{
+  "evidence_kind": "sanitized abridged observation, not an actionable manifest",
+  "source_file_sha256": "276d24b025d717e6211ff4c5f39759ff5fe1e2b493c943a2f7a05d7d2865b0ad",
+  "observation": {
+    "tool_version": "0.1.0",
+    "libext2fs_version": "1.47.0",
+    "timestamp_unix_seconds": 1795667166,
+    "status": "dry_run",
+    "command_line": [
+      "<materializer>",
+      "materialize",
+      "--device",
+      "/dev/ublkb0",
+      "--path",
+      "/target",
+      "--json-output",
+      "<results>/dry_run.json",
+      "--dry-run"
+    ],
+    "filesystem_uuid": "faac6595-c755-40cb-80f6-cf9864953f90",
+    "path": "/target",
+    "inode": 12,
+    "inode_generation": 3865328020,
+    "file_type": "regular",
+    "file_size": 34359738368,
+    "allocated_blocks_512": 67108992,
+    "filesystem_block_size": 4096,
+    "bigalloc": true,
+    "cluster_size": 65536,
+    "clean_state": 1,
+    "has_journal": true,
+    "journal_replay_required": false,
+    "extent_tree_depth": 1,
+    "extent_count": 282,
+    "unwritten_extent_count": 282,
+    "initialized_extent_count": 0,
+    "hole_count": 0,
+    "eligible": true,
+    "reasons": [],
+    "data_block_writes": 0,
+    "physical_mappings_changed": false,
+    "apparent_bytes_represented": 34359738368,
+    "filesystem_blocks_represented": 8388608,
+    "safety_checks": {
+      "extents do not exactly cover the file": true,
+      "external/missing journal unsupported": true,
+      "filesystem is not clean": true,
+      "initial implementation requires 4096-byte filesystem blocks and system pages": true,
+      "invalid bigalloc cluster mapping": true,
+      "journal replay/orphan recovery required": true,
+      "offline device/image identity and exclusive claim": true,
+      "read-only global integrity/ownership preflight": true,
+      "requires ext4 extents and an internal journal": true,
+      "reserved inode unsupported": true,
+      "target contains initialized extents": true,
+      "target does not use extents": true,
+      "target has holes": true,
+      "target is not a regular file": true,
+      "target must be a live single-link inode": true,
+      "target must be nonempty and block aligned": true,
+      "unsupported compatible filesystem features": true,
+      "unsupported incompatible filesystem features": true,
+      "unsupported inode flags (including encryption/inline/verity/compression)": true,
+      "unsupported read-only-compatible filesystem features": true
+    },
+    "preflight_seconds": 0.00328183,
+    "conversion_seconds": 0,
+    "metadata_io_requested_bytes": 0,
+    "metadata_io_write_calls": 0,
+    "expected_metadata_byte_ranges": [
+      {
+        "offset": 1024,
+        "length": 1024
+      },
+      {
+        "offset": 139264,
+        "length": 4096
+      },
+      {
+        "offset": 2147549184,
+        "length": 4096
+      }
+    ],
+    "inode_metadata_byte_range": {
+      "offset": 142080,
+      "length": 256
+    },
+    "extents": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 282,
+      "canonical_json_sha256": "41d222e6ed7bcf02bcfdebebb64704d2562a35eebd9b7c65a59168bcafa26703",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 592,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 30720,
+          "physical": 31312,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 61440,
+          "physical": 62032,
+          "length": 30720,
+          "unwritten": true
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 8306688,
+          "physical": 8450592,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 8337408,
+          "physical": 8481312,
+          "length": 30720,
+          "unwritten": true
+        },
+        {
+          "logical": 8368128,
+          "physical": 8512032,
+          "length": 20480,
+          "unwritten": true
+        }
+      ]
+    },
+    "proposed_extents": {
+      "evidence_summary_not_complete_inventory": true,
+      "count": 282,
+      "canonical_json_sha256": "d2f5a936e910b250d8ca621d330eccfbdd2236386455e900244723fd0e905cee",
+      "first_three": [
+        {
+          "logical": 0,
+          "physical": 592,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 30720,
+          "physical": 31312,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 61440,
+          "physical": 62032,
+          "length": 30720,
+          "unwritten": false
+        }
+      ],
+      "last_three": [
+        {
+          "logical": 8306688,
+          "physical": 8450592,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 8337408,
+          "physical": 8481312,
+          "length": 30720,
+          "unwritten": false
+        },
+        {
+          "logical": 8368128,
+          "physical": 8512032,
+          "length": 20480,
+          "unwritten": false
+        }
+      ]
+    }
+  }
+}

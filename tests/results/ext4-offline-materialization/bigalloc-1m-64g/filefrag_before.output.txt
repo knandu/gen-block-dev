@@ -1,0 +1,6 @@
+Filesystem type is: ef53
+File size of <case>/mount/target is 34359738368 (8388608 blocks of 4096 bytes)
+ ext:     logical_offset:        physical_offset: length:   expected: flags:
+   0:        0.. 8386559:       1792..   8388351: 8386560:             unwritten
+   1:  8386560.. 8388607:    8521728..   8523775:   2048:    8388352: last,unwritten,eof
+<case>/mount/target: 2 extents found
