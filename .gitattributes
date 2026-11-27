@@ -1,0 +1,2 @@
+# Exclude tests, experiment harnesses, and evidence from language statistics.
+tests/** linguist-detectable=false
