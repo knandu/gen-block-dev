@@ -1,0 +1,54 @@
+cmake_minimum_required(VERSION 3.20)
+project(genblock VERSION 0.1.0 LANGUAGES CXX)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "genblock requires Linux; on Windows build inside WSL.")
+endif()
+
+option(GENBLOCK_WITH_UBLK "Build the libublksrv adapter" ON)
+option(GENBLOCK_PRIVILEGED_TESTS "Enable destructive tests on a newly created ublk device" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_compile_definitions(_FILE_OFFSET_BITS=64 _GNU_SOURCE)
+add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+
+add_library(genblock_engine src/engine.cpp src/request.cpp)
+target_include_directories(genblock_engine PUBLIC include)
+add_executable(genblock src/main.cpp)
+target_link_libraries(genblock PRIVATE genblock_engine)
+if(GENBLOCK_WITH_UBLK)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(UBLKSRV REQUIRED ublksrv>=1.9)
+    pkg_check_modules(URING REQUIRED IMPORTED_TARGET liburing>=2.2)
+    # libublksrv 1.9's .pc file declares these directories but omits -I/-L.
+    find_path(UBLKSRV_INCLUDE_DIR ublksrv.h
+        HINTS ${UBLKSRV_INCLUDEDIR} ${UBLKSRV_INCLUDE_DIRS} REQUIRED)
+    find_library(UBLKSRV_LIBRARY ublksrv
+        HINTS ${UBLKSRV_LIBDIR} ${UBLKSRV_LIBRARY_DIRS} REQUIRED)
+    find_package(Threads REQUIRED)
+    target_sources(genblock PRIVATE src/ublk.cpp)
+    target_include_directories(genblock SYSTEM PRIVATE ${UBLKSRV_INCLUDE_DIR})
+    target_link_libraries(genblock PRIVATE ${UBLKSRV_LIBRARY} PkgConfig::URING Threads::Threads)
+    target_compile_definitions(genblock PRIVATE GENBLOCK_WITH_UBLK=1)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(engine_tests tests/engine_tests.cpp)
+    target_link_libraries(engine_tests PRIVATE genblock_engine)
+    add_test(NAME engine COMMAND engine_tests)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.py $<TARGET_FILE:genblock>)
+    if(GENBLOCK_PRIVILEGED_TESTS)
+        if(NOT GENBLOCK_WITH_UBLK)
+            message(FATAL_ERROR "Privileged tests require GENBLOCK_WITH_UBLK=ON")
+        endif()
+        add_test(NAME ublk_integration COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:genblock>)
+        set_tests_properties(ublk_integration PROPERTIES SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+    endif()
+endif()
+
+install(TARGETS genblock RUNTIME DESTINATION bin)

@@ -1,0 +1,30 @@
+name: build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config liburing-dev e2fsprogs python3 autoconf automake libtool
+      - name: Install libublksrv v1.9
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone --depth 1 --branch v1.9 https://github.com/ublk-org/ublksrv.git
+          cd ublksrv
+          autoreconf -fi
+          ./configure --without-libnfs --without-libiscsi --without-gnutls
+          make -C lib -j2
+          sudo make -C lib install
+          sudo make -C include install
+          sudo make install-pkgconfigDATA
+          sudo ldconfig
+      - name: Build and run nonprivileged tests
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-Werror
+          cmake --build build -j2
+          ctest --test-dir build --output-on-failure
