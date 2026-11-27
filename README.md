@@ -1,68 +1,483 @@
 # genblock
 
-An experimental Linux userspace block device with enormous **logical** capacity
-and sparse physical storage. Built in straightforward C++20 on
-[ublk/libublksrv](https://github.com/ublk-org/ublksrv).
+genblock is a Linux userspace block device for presenting enormous amounts of
+stable synthetic data without storing the initial contents. Ordinary filesystems
+and applications use ordinary storage interfaces; untouched blocks synthesize
+their contents deterministically.
 
-Untouched blocks produce stable pseudorandom-looking bytes derived from a saved
-device seed and their logical block number. Only genuinely written blocks need
-backing data. A sparse map stores **one byte per logical block**: unwritten map
-holes naturally select generated contents.
+## Why
 
-This is useful for experimenting with huge filesystems and storage systems:
-generated data is much less trivially compressible or deduplicable than zeroes.
-Dictionary files can instead provide deliberately repetitive, textual, binary,
-or already-compressed content. Metadata and materialized data still consume real
-storage; this does not turn ordinary file writes into free storage.
+Virtual petabytes are easy. Useful virtual petabytes are harder.
 
-```text
-filesystem
-    |
-/dev/ublkbN
-    |
-   ublk
-    |
-userspace backend
-    |
-    +-- state 0 --> deterministic generator
-    +-- state 1 --> sparse backing file
-    +-- state 2 --> zeroes
-    +-- state 8+ -> dictionary files
+An enormous virtual disk, or an enormous sparse file, usually returns zeroes
+where nothing has been stored. That is convenient, but a petabyte of zeroes is
+an unusually boring input for compression, deduplication, backup, scanning, or
+data-moving experiments. Those systems care about the bytes, not just the size.
+
+**Can ordinary files expose enormous amounts of stable,
+nontrivial synthetic data without storing all of it?**
+
+For untouched blocks, the answer can be procedural: generate their contents
+deterministically from **persistent device seed + logical block address (LBA)**.
+The same block returns the same bytes every time. Filesystem metadata, actual
+writes, and exceptions remain real; the bulk initial dataset need not be stored.
+
+**Cheaply presenting synthetic data is the promise, not cheaply storing arbitrary
+writes or cheaply processing petabytes.**
+
+## The projection
+
+genblock projects a compact persistent representation into an enormous stable
+logical block namespace. A seed defines generated contents, a sparse recipe map
+selects each block's content source, sparse backing holds actual writes, and
+optional dictionaries provide reusable content.
+
+**This is not compression of an existing petabyte.** It starts with rules and
+state and presents their much larger deterministic block address space as an
+ordinary Linux device. The untouched dataset can be compact; modifications and
+explicit recipes have real storage costs.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 20, "wrappingWidth": 360}, "fontFamily": "Arial", "htmlLabels": true}}%%
+flowchart TB
+    state["Compact persistent state<br/>Seed + sparse recipe map<br/>Sparse backing + optional dictionaries"]
+
+    subgraph gb["genblock: procedural userspace block device"]
+        direction LR
+        generated["GENERATED<br/>seed + LBA"]
+        written["WRITTEN<br/>backing"]
+        zero["ZERO<br/>zeroes"]
+        dictionary["DICTIONARY<br/>dictionary"]
+        generated ~~~ written ~~~ zero ~~~ dictionary
+    end
+
+    logical["Enormous stable logical device<br/>/dev/ublkbN"]
+    fs["Ordinary ext4"]
+    apps["Ordinary files/applications"]
+
+    state --> gb
+    gb -->|"projects into"| logical
+    logical --> fs
+    fs --> apps
 ```
 
-**DISCARD returns blocks to GENERATED, not zero. WRITE_ZEROES remembers ZERO.**
-Do not assume trimmed blocks read as zero. Allocation in the backing file never
-determines logical contents; the map does.
+Applications still use ordinary files and filesystem calls. They do not need a
+genblock API or know how the underlying contents are represented.
 
-**Experimental: do not store important data here.** There is no journal,
-transactional crash recovery, or production performance guarantee.
+### One byte per block
 
-## Requirements and build
+Every logical device block has a **one-byte recipe** selecting its contents:
 
-* Linux, normally 6.0+ with `CONFIG_BLK_DEV_UBLK=y` or `m`; load `ublk_drv`
-  if modular. `/dev/ublk-control` must exist. io_uring must be enabled and
-  permitted by the environment.
-* Root for the initial adapter and privileged filesystem tests. Containers
-  need host kernel support, device access, and suitable privileges.
-* CMake 3.20+, C++20 compiler (tested with GCC 13), pkg-config, liburing 2.2+,
-  and **libublksrv 1.9+** headers/library/pkg-config metadata.
-* Python 3.9+ for CLI/integration tests. `e2fsprogs` and `util-linux` for the
-  optional ext4 integration test.
-* A host filesystem supporting large sparse files. Hole punching is best
-  effort: logical correctness does not require it, but failed punching leaves
-  stale physical allocations. Prefer a native Linux filesystem over a
-  Windows-mounted directory in WSL.
+| Recipe byte | State | Read behavior |
+|---|---|---|
+| `0` | GENERATED | Generate deterministic data from the saved seed and LBA |
+| `1` | WRITTEN | Read the block from the sparse backing file |
+| `2` | ZERO | Return zeroes without a stored data block |
+| `3..7` | Reserved | Reject the read |
+| `8+n` | DICTIONARY n | Read a block from registered dictionary `n`, using modulo addressing |
 
-On Ubuntu/Debian:
+Both the backing file and the recipe map are sparse. An unwritten byte in a
+sparse file reads as zero, so **GENERATED = 0 is deliberate**: map holes describe
+generated blocks without initializing a byte for every block.
+
+The map is authoritative, not the backing file's physical allocation. A
+GENERATED block ignores stale backing contents; a WRITTEN block uses its backing
+contents even if that part of the backing file happens to be a hole.
+
+Storage consumption follows exceptions and modifications rather than untouched
+logical capacity. Explicit nonzero recipes also have a map cost, discussed
+[below](#recipe-map-cost).
+
+When an application reads an ordinary ext4 file, the request reaches a
+Linux block device; its userspace backend consults the recipe map and either
+generates bytes, reads backing storage, returns zeroes, or reads a dictionary.
+The filesystem does not know which recipe supplied the bytes.
+
+### Writes, forgetting, and zeroing
+
+| Operation | Device behavior |
+|---|---|
+| Normal WRITE | Store backing data first, then publish WRITTEN |
+| DISCARD | Publish GENERATED, then reclaim backing storage where possible |
+| WRITE_ZEROES | Publish ZERO, then reclaim backing storage where possible |
+| FLUSH / FUA | Synchronize backing data before map metadata |
+
+**DISCARD means "forget this block." WRITE_ZEROES means "remember that this
+block contains zeroes."** Trimmed blocks therefore return generated data, not
+necessarily zeroes. Reclamation is best effort; the recipe remains authoritative
+if hole punching fails. These ordering rules are not a crash-atomic transaction.
+
+## Why Linux ublk
+
+[ublk](https://github.com/ublk-org/ublksrv) lets a block device's data path live
+in userspace while presenting an ordinary Linux block device, `/dev/ublkbN`.
+That makes it possible to test the model under an unmodified filesystem rather
+than inventing a filesystem or teaching applications a special read interface.
+
+The implementation is C++20 using libublksrv, sparse files, and a persistent text
+configuration containing geometry, seed, and dictionary registrations. Generated
+blocks can be read independently; generating block N does not require generating
+the preceding blocks.
+
+The current reference implementation uses **one queue and synchronous per-block
+processing**. Readability and correctness took priority over throughput.
+It is experimental storage, not somewhere to keep important data.
+
+## First experiment: an ordinary enormous filesystem
+
+The device can be formatted with ext4, mounted normally, and used for ordinary
+file I/O. The [capacity experiment](docs/ext4-capacity-testing.md) tested this
+through 1 PiB with normal allocation and separately through 4 PiB with bigalloc.
+Successful cases included known-file writes and exact reads, unmount/remount,
+and read-only `e2fsck`, not merely a successful mkfs.
+
+These are the original **1 PiB filesystem** observations:
+
+| Geometry | Filesystem block | Cluster | mkfs | Physical backing + map after mkfs | `e2fsck -fn` |
+|---|---|---|---:|---:|---:|
+| Normal ext4 | 4 KiB | Not bigalloc | 98.11 s | 6.524 GiB | 84.64 s |
+| ext4 bigalloc | 4 KiB | 1 MiB | 0.42 s | 26.320 MiB | 3.15 s |
+
+Bigalloc groups allocation into clusters without changing the 4 KiB filesystem
+block size. In this configuration it substantially reduced block-group metadata
+and the scattered map pages materialized by metadata writes.
+**The tested e2fsprogs tooling warns that clusters greater than 16 times the
+block size are experimental; this geometry uses a ratio of 256.**
+
+These are observations, not universal benchmarks: Ubuntu 24.04.5, kernel
+6.8.0-147-generic, 16 virtual CPUs, 62 GiB RAM, e2fsprogs 1.47.0, and libublksrv
+v1.9. Tests used explicit inode density, lazy initialization, `64bit`/`meta_bg`,
+and mounts with background inode-table initialization disabled. XFS hosted the
+sparse backing files. Caches were not dropped. The report records exact commands,
+allocation checkpoints, and limitations.
+
+This establishes filesystem capacity. It does not yet establish enormous files
+whose contents expose generated data.
+
+## Second experiment: enormous files
+
+`truncate` creates file holes, which read as zero without accessing the device.
+`fallocate` goes further: ext4 reserves physical filesystem blocks, but records
+new allocations as **UNWRITTEN extents**. They also read as zero.
+
+That distinction matters here. The allocated device blocks can already return
+nonzero GENERATED data, while the file above them returns zeroes. Ext4
+deliberately hides contents it has not initialized, preventing disclosure of
+data left by a previous owner of those blocks.
+
+The [preallocation investigation](docs/ext4-large-file-materialization.md)
+established both layers independently: FIEMAP (Linux's file-extent mapping
+interface) reported allocated unwritten mappings, file reads returned zero, and
+raw block-device reads after unmount
+matched the recipes and generator. Quiet repeated direct reads recorded no
+device read sectors. Positive aggregate counters can also include metadata I/O;
+they are not proof of file-data reads.
+
+`tools/materialize-file.py` is the small `fallocate` wrapper used for that
+investigation. Despite its name, **it preallocates; it does not initialize
+extents or expose their underlying contents**.
+
+### The Windows concept does not translate directly
+
+The conceptual reference was Windows/NTFS: create or extend a file, allocate
+storage, observe zero reads, then advance its valid-data boundary without
+writing the contents.
+
+The Windows API is
+[`SetFileValidData`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilevaliddata),
+often described as SetValidData. It is a restricted, privileged operation, not
+a general-purpose shortcut: exposing old allocated contents creates a
+data-disclosure risk. It requires the volume-management privilege and excludes,
+among other cases, compressed, sparse, and network files.
+
+| Concept | Windows / NTFS | Linux / ext4 |
+|---|---|---|
+| Allocate file storage | File allocation size / allocated clusters | `fallocate` reserves extents |
+| Allocated but not initialized | Allocated bytes beyond valid data length | Allocated UNWRITTEN extents |
+| Reads before initialization | Zeroes in uninitialized ranges | Zeroes from unwritten extents |
+| Declare existing contents valid without writing data | Supported, privileged `SetFileValidData` | No supported mounted equivalent in the tested configuration |
+| Internal state transition | Advance a stream's valid-data boundary | Convert unwritten extents after successful data I/O |
+| Approach used here | Motivation; no Windows implementation in this repository | Separate experimental offline libext2fs tool |
+
+NTFS's valid-data boundary and ext4's per-extent state are not identical
+structures. The analogy identifies the problem, but does not supply the Linux
+operation. Ordinary writes initialize ext4 extents by providing data; they would
+also turn our target blocks into WRITTEN and consume backing storage.
+
+### The offline experiment
+
+The next step was a separate tool, `procedural-ext4-materialize`. It uses
+libext2fs, the filesystem metadata library shipped with e2fsprogs, to change an
+already allocated file's extent metadata through public library APIs:
+
+1. Create and preallocate the ordinary file; confirm unwritten zero reads.
+2. Cleanly unmount ext4, **keeping the ublk backend running**.
+3. Inspect and validate the filesystem; record a durable plan and convert
+   UNWRITTEN extents to INITIALIZED.
+4. Run `e2fsck`, remount, and verify ordinary file reads.
+
+```mermaid
+flowchart LR
+    subgraph before["Before: mounted ext4"]
+        oldfile["huge.dat"] --> unwritten["UNWRITTEN extents"]
+        unwritten --> zeroread["File reads: zeroes"]
+    end
+    unwritten -. "allocated mapping, not data reads" .-> physical["Same physical device blocks"]
+    physical --> recipes["GENERATED recipes: seed + LBA"]
+    unwritten --> change["Unmount; offline libext2fs<br/>Only filesystem metadata changes"]
+    change --> initialized
+    subgraph after["After: e2fsck and remount"]
+        newfile["huge.dat"] --> initialized["INITIALIZED extents"]
+        initialized --> physical
+        recipes --> contents["File reads: deterministic procedural contents"]
+    end
+```
+
+Without the diagram: both versions of the file own the same physical blocks.
+Before conversion, ext4 supplies zeroes. After conversion, ext4 reads those
+blocks through the same device. Their contents were already defined by the
+recipes; the operation changes whether the filesystem exposes them. Bytes are
+still generated on demand, not populated during conversion.
+
+The tool writes filesystem metadata, **not target file-data blocks**. File size,
+allocation count, and physical mappings stay the same. It does not assign
+recipes, turn target GENERATED blocks into WRITTEN, or special-case later reads.
+It opens the actual block device, never the procedural backing/map files.
+The result is an ordinary ext4 file, with no custom filesystem driver.
+
+This is offline administration, not a mounted Linux SetValidData API. The tool
+requires a clean, eligible filesystem, holds an exclusive block-device claim,
+runs a mandatory integrity preflight, restricts metadata writes, and verifies
+postconditions. Its plan and unclean marker aid diagnosis, **not atomicity,
+rollback, or guaranteed recovery**. Use disposable filesystems only.
+The [design and safety document](docs/ext4-offline-materialization.md) gives the
+actual checks and restricted feature set.
+
+### What was validated
+
+The completed [offline experiments](docs/ext4-materialization-testing.md)
+established the following device/file combinations:
+
+| Device / filesystem | File | Validated geometry |
+|---|---|---|
+| 1 GiB | 64 MiB | Normal; bigalloc 64 KiB; bigalloc 1 MiB |
+| 8 GiB | 1 GiB | All three |
+| 64 GiB | 32 GiB | All three |
+| 1 TiB | 1042235895808 B (~970.66 GiB) | Normal |
+| 1 TiB | 512 GiB | Bigalloc 1 MiB |
+| 1 PiB | 16 TiB - 4 KiB | Normal |
+| 1 PiB | 16 TiB - 1 MiB | Bigalloc 1 MiB |
+
+All 13 successful cases preserved physical mappings, file size, allocation
+counts, extent count, and tree depth. Every target data-block recipe remained
+GENERATED. Sampled file reads changed from zeroes to the expected generated
+contents; fsck passed and verification survived unmount/remount. Complete
+target-recipe scans were compared at three checkpoints; data checks were
+distributed samples, not a full 16 TiB file scan.
+
+For the two **1 PiB filesystem / nearly 16 TiB file** cases:
+
+| Geometry | File preallocation | Internal metadata conversion | Whole materialize command |
+|---|---:|---:|---:|
+| Normal | 22.498151 s | 4.744710 s | 93.160665 s |
+| Bigalloc 1 MiB | 12.295153 s | 1.777590 s | 5.144559 s |
+
+Whole-command time includes the mandatory fsck preflight, inventory, and reports.
+It must not be presented as the internal conversion time, or as data-write
+bandwidth. The later offline runs are separate from the original capacity
+table; they do not replace its format/check timings.
+
+After the large file experiment, backing + map charges totaled **7.534 GiB**
+normal and **35.207 MiB** bigalloc, including filesystem setup and preallocation.
+Conversion itself added no backing/map allocation. The bigalloc outer XFS
+container nevertheless grew by **311296 bytes (304 KiB)**, so zero inner-file
+growth is not a claim of zero host growth. Reports/manifests outside the
+container are excluded from device-storage accounting.
+
+A near-full **1038013693952-byte (~966.7 GiB)** file on a 1 TiB bigalloc device
+provides a useful rejected case. mke2fs had cleared the final 64 KiB to ZERO,
+and the allocation included those blocks. The **test harness** stopped before
+conversion because its all-GENERATED dataset prerequisite was not satisfied.
+The C++ materializer itself does not know recipe states; it exposes whichever
+contents already back an eligible file. The separate 512 GiB control passed
+without resetting recipes. Neither component silently changes underlying
+contents to manufacture a successful GENERATED result.
+
+Another retained attempt exposed a counter-checking mistake: aggregate device
+read counters include metadata reads. The collector was corrected and the normal
+PiB case rerun successfully. The evidence keeps all **17 attempts: 13 successes
+and four failed attempts/diagnoses**, rather than publishing only the clean runs.
+The 4 PiB result belongs to capacity testing, not offline file conversion.
+
+## Dictionaries: controlling the content class
+
+The generator avoids the trivial all-zero case, but some experiments need more
+deliberate repetition or content classes. Dictionary recipes can draw from text
+corpora, already compressed content, repetitive binary structures, or
+application-specific test material. These are capabilities, not benchmarked
+workloads.
+
+For device LBA N and a dictionary containing K registered full blocks, the read
+offset is `(N % K) * device_block_size`. It is based on device LBA, not the
+assignment's starting offset or the file's logical offset. Up to 248 dictionary
+files can be registered; trailing partial blocks are ignored. Keep the sources
+unchanged and available: registration does not copy them.
+
+Assignments and dictionary changes require the procedural backend to be stopped.
+They are block-level operations, not a filesystem-aware way to select file
+contents. Filesystem metadata must not be reassigned. Changing recipes beneath
+UNWRITTEN extents would still leave file reads as zero.
+
+## Where the illusion stops
+
+Cheap to present or materialize does not mean cheap to store arbitrary writes,
+cheap to use every recipe, or cheap to process every byte. These are separate
+dimensions of scale.
+
+### A filesystem is not one file
+
+For the tested 4 KiB, extent-based ext4 geometry:
+
+```text
+maximum logical blocks = 2^32 - 1
+filesystem block size  = 4096 bytes
+maximum file size      = (2^32 - 1) * 4096 = 16 TiB - 4 KiB
+```
+
+This comes from the extent format's 32-bit file-logical block addressing and
+the kernel's maximum-size calculation. `64bit` increases filesystem capacity,
+not that field. Bigalloc changes allocation granularity, not an individual
+file's logical address space.
+
+A 1 PiB ext4 filesystem can contain many large files; it cannot contain one
+1 PiB regular file in this geometry. "PiB materialization" here means a PiB
+device/filesystem containing files subject to that limit. For the bigalloc
+experiments, the harness selected file sizes aligned to the filesystem's cluster
+size, so the largest tested file was 16 TiB - 1 MiB. The materializer separately
+requires the file's extent mappings to cover the file exactly through EOF and
+enforces its supported bigalloc alignment constraints. Unaligned bigalloc files
+were not tested; this is not a different ext4 addressing limit.
+
+Other supported block/page configurations can permit approximately 256 TiB
+files with 64 KiB filesystem blocks. That configuration was **not validated**
+here. This offline tool currently requires 4 KiB filesystem blocks and pages.
+See the [kernel size calculation](https://github.com/torvalds/linux/blob/v6.8/fs/ext4/super.c)
+and [ext4 block limits](https://docs.kernel.org/filesystems/ext4/blocks.html).
+
+### Recipe-map cost
+
+The current format has one byte per device block. At 4 KiB:
+
+```text
+1 PiB / 4 KiB = 2^50 / 2^12 = 2^38 device blocks
+recipe map apparent size   = 2^38 bytes = 256 GiB
+```
+
+GENERATED holes make the untouched map almost free. ZERO, WRITTEN, and DICTIONARY
+are nonzero bytes, however, and explicit assignments physically represent those
+bytes. Filling a whole PiB device with nonzero recipes could consume roughly
+**256 GiB just for the map** on an uncompressed host filesystem.
+That is a consequence of the format, **not a measured allocation result**.
+The owned test containers had approximately 160 GiB capacity, with allocation
+guards; this whole-device case could not safely fit and was not exercised.
+
+A tiny dictionary corpus can supply a huge dataset, but the nonzero recipe map
+can dominate its storage cost. The byte map is an intentional simplicity tradeoff:
+constant-time addressing, naturally sparse GENERATED regions, direct inspection,
+and straightforward validation. One byte per block keeps the implementation
+easy to understand and aligned with the conceptual model. A future run-length,
+extent, or compressed recipe representation could reduce dense nonzero-map cost
+at the expense of simplicity. None is implemented here.
+
+### Real writes and real metadata
+
+**An actual write consumes actual backing storage.** WRITTEN contents live in
+the sparse backing file; this device does not compress arbitrary writes.
+Reclamation depends on the host filesystem, so even discarded data can retain
+physical allocation.
+
+Filesystem metadata also remains real. PiB practicality depended on explicit
+inode density, lazy initialization, `64bit`, block-group geometry, and bigalloc
+where applicable. Default inode density, long-lived background initialization,
+and dense file populations were not characterized. Formatting, mounting, and
+fsck still have costs, as the measured tables show.
+
+The backing host has its own limits. A native 4 KiB ext4 filesystem cannot hold
+a single 1 PiB sparse backing file merely because the device can expose that
+capacity. The experiments used XFS to host those enormous apparent files.
+The engine's signed-offset ceiling is near **8 EiB**, an implementation/address
+ceiling, not a tested device capacity.
+
+### Extents and processing
+
+The offline tool caps its inventory at **2,000,000 on-disk extents**. Conversion
+cost is expected to track extent count and tree complexity much more strongly
+than apparent file size. Memory and manifests also grow with extent count; global
+filesystem integrity checks have their own geometry-dependent cost. A fragmented
+file can become expensive or reach the tool's limit well below 16 TiB.
+
+**Cheap to materialize does not mean cheap to process.** A compressor,
+deduplicator, backup scanner, checksum utility, antivirus scanner, or data mover
+still performs work proportional to the bytes it actually reads and processes.
+Generation, memory bandwidth, block I/O, filesystem work, and application costs
+have not disappeared. The current single synchronous queue is deliberately
+unoptimized; its throughput is not a ceiling for ublk or this architecture.
+
+| Dimension | Current boundary / implication |
+|---|---|
+| Device capacity | Tested through 4 PiB; absolute maximum not established |
+| ext4 filesystem capacity | Normal through 1 PiB; documented bigalloc through 4 PiB |
+| Individual ext4 file | 16 TiB - 4 KiB with tested 4 KiB extent geometry |
+| Offline conversion | Nearly 16 TiB files on 1 PiB filesystems; not a PiB file |
+| GENERATED recipe map | Sparse and cheap until metadata/modifications materialize pages |
+| Nonzero recipe map | Can approach one physical byte per logical device block |
+| Actual writes | Consume real backing storage |
+| Metadata | Inodes, groups, journals, mount and fsck impose real costs |
+| Fragmentation | Current materializer inventory cap: 2 million extents |
+| Processing the dataset | Work remains proportional to bytes processed |
+| Backing host | Must represent the sparse backing/map files themselves |
+| Driver throughput | One synchronous queue; intentionally unoptimized |
+| Engine addressing | Near 8 EiB implementation ceiling; not a tested capacity |
+
+### Scope
+
+This is not production storage or a general-purpose filesystem virtualizer.
+There is no device journal, transactional crash recovery, resize, compression,
+deduplication, or remote backing. Ext4 still has its own filesystem journal.
+Offline materialization is experimental metadata manipulation, with no
+crash-atomic transaction or rollback; no mounted ext4 SetValidData equivalent
+is claimed. Bigalloc's upstream experimental warning remains relevant.
+
+Capacity observations are not performance guarantees. Generated contents are
+deterministic SplitMix64-based test bytes, not cryptographic randomness,
+guaranteed globally unique data, or demonstrated adversarial dedup resistance.
+Synthetic contents are useful only where they are sufficient; they do not
+substitute for a representative real-world corpus.
+
+## Build and try a small device
+
+### Prerequisites and build
+
+Use Linux with `CONFIG_BLK_DEV_UBLK`, `/dev/ublk-control`, and permitted io_uring.
+The tested WSL2 kernel lacked ublk support: compilation and ordinary tests
+worked there, but actual block-device experiments ran on a ublk-enabled Linux VM.
+Root is required for device exposure and privileged tests. Prefer native Linux
+storage with sparse-file/hole-punch support for experiment data.
+
+Build dependencies are CMake 3.20+, a C++20 compiler, pkg-config, liburing 2.2+,
+and libublksrv 1.9+. Python 3.9+, e2fsprogs, and util-linux provide tests and
+filesystem utilities. `libext2fs-dev` enables the optional offline tool.
 
 ```sh
 sudo apt-get install build-essential cmake ninja-build pkg-config liburing-dev \
-    python3 e2fsprogs util-linux
+    python3 e2fsprogs util-linux libext2fs-dev
+# Install a libublksrv development package providing version 1.9+, or use below.
 ```
 
-Use your distribution's libublksrv development package if it provides version
-1.9+. On distributions without one (including Ubuntu 24.04), install the
-upstream library; it is not vendored in this repository:
+<details>
+<summary>Install upstream libublksrv v1.9 when no suitable package is available</summary>
+
+For example, on Ubuntu 24.04:
 
 ```sh
 sudo apt-get install git autoconf automake libtool
@@ -78,7 +493,9 @@ sudo ldconfig
 cd ..
 ```
 
-Build from this repository:
+</details>
+
+From this repository:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -86,195 +503,113 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-For a non-default libublksrv installation, set `PKG_CONFIG_PATH` to its
-`lib/pkgconfig` directory when configuring. CMake uses the package's declared
-include and library directories, even though upstream v1.9 omits their flags
-from its pkg-config file.
+Default tests do not require root. They cover the engine, CLI, collectors,
+preallocation tool, and optional offline image fixtures. Image tests skip
+clearly if required utilities or loop-inspection permissions are unavailable.
+With a non-default library prefix, set `PKG_CONFIG_PATH` appropriately when
+configuring. CMake handles libublksrv v1.9's omitted include/library flags.
 
-The default build includes the actual ublk adapter; missing libublksrv is a
-configuration error. `-DGENBLOCK_WITH_UBLK=OFF` explicitly builds an engine-only
-CLI for machines without the library; `start` and `stop` then report an error.
+`-DGENBLOCK_WITH_UBLK=OFF` permits engine-only builds; `start`/`stop` then fail
+clearly. Missing libext2fs disables only the optional executable;
+`-DGENBLOCK_WITH_EXT2FS=OFF` explicitly omits it.
 
-## Basic usage
+### A 256 MiB example
 
-Numbers are unsigned decimal. Capacity is in bytes, rounded down to block size.
-All management ranges use **logical block numbers**, never bytes or sectors.
-Block sizes are powers of two from 512 through 4096; the default is 4096.
+<details>
+<summary>Show device creation, ordinary ext4 file I/O, and cleanup</summary>
+
+Use a new directory; `create` refuses existing files. CLI capacities are decimal
+bytes, and management ranges use **device logical blocks**, not bytes or sectors.
+Device block sizes are powers of two from 512 to 4096, defaulting to 4096.
 
 ```sh
-mkdir -p demo
-# 256 MiB logical device, 65,536 map bytes, no initialized backing blocks.
+mkdir demo
 ./build/genblock create demo/disk.conf 268435456 --block-size 4096 --seed 42
 ./build/genblock info demo/disk.conf
 du -h demo/disk.conf.data demo/disk.conf.map
-
-# Seed, paths, and geometry persist in disk.conf; --seed is otherwise random.
-# Optional --data PATH and --map PATH override the default config-name suffixes.
-./build/genblock read demo/disk.conf 32 demo/generated.bin
-./build/genblock assign demo/disk.conf 32 1 zero
-./build/genblock read demo/disk.conf 32 demo/zero.bin
-./build/genblock assign demo/disk.conf 32 1 generated
-./build/genblock read demo/disk.conf 32 demo/generated-again.bin
-cmp demo/generated.bin demo/generated-again.bin
-
-# A one-block write materializes it; read outputs must be new files.
-./build/genblock write demo/disk.conf 32 demo/generated.bin
-
-# Dictionary must contain at least one full device block.
-./build/genblock dictionary-add demo/disk.conf demo/generated.bin
-./build/genblock assign demo/disk.conf 100 20 dictionary 0
-```
-
-Dictionary registration saves its path and full-block count. A trailing partial
-block is ignored, without modifying the source. Addressing uses
-`logical_block_number % registered_block_count`, not the offset within the
-assigned range. Future source growth is ignored. Keep dictionary files unchanged
-and available: editing their contents edits logical device contents; truncation
-or removal fails loudly. Indices are append-only, 0 through 247.
-
-Attach in the foreground:
-
-```sh
-sudo modprobe ublk_drv   # only needed if built as a module
+sudo modprobe ublk_drv                 # only if the driver is modular
 sudo ./build/genblock start demo/disk.conf
-# Prints its allocated device, for example /dev/ublkb0. Use the actual ID.
 ```
 
-In another terminal, **only on the new disposable device**:
+`start` stays in the foreground and prints its allocated `/dev/ublkbN`.
+In another terminal, use **exactly that device**, never a guessed unused device:
 
 ```sh
-sudo mkfs.ext4 -F /dev/ublkb0
-sudo mkdir -p /mnt/genblock-demo
-sudo mount /dev/ublkb0 /mnt/genblock-demo
-echo hello | sudo tee /mnt/genblock-demo/hello
-sudo cat /mnt/genblock-demo/hello
-sudo umount /mnt/genblock-demo
-sudo ./build/genblock stop 0
+set -e
+DEV=/dev/ublkbN                       # replace N with the printed number
+ID=${DEV#/dev/ublkb}
+MNT=/mnt/genblock-demo
+test -b "$DEV"
+sudo mkdir "$MNT"                     # refuses an existing directory
+sudo mkfs.ext4 -F "$DEV"
+sudo mount -t ext4 "$DEV" "$MNT"
+printf 'hello from ext4\n' | sudo tee "$MNT/hello"
+sudo cat "$MNT/hello"
+sudo umount "$MNT"
+sudo ./build/genblock stop "$ID"
+sudo rmdir "$MNT"
+rm -- demo/disk.conf demo/disk.conf.data demo/disk.conf.map
+rmdir -- demo
 ```
 
-Unmount and close users first. `stop` checks genblock runtime metadata before
-stopping the requested device; the foreground backend drains the queue, flushes
-its files, and deletes the device. SIGINT/SIGTERM also request orderly shutdown.
-Management commands take exclusive advisory locks and are **offline only**:
-stop the device before changing dictionaries or assigning ranges. No live
-management service is implemented.
+This writes a small real file: its contents use WRITTEN backing blocks.
+Preallocated generated-content files require the separate offline workflow,
+not this hello-file example. Unmount and close users before stopping; orderly
+shutdown drains requests and flushes files. Do not delete a definition after a
+failed stop. See `./build/genblock --help` for block-level commands.
 
-### Huge logical datasets: important filesystem caveat
+</details>
 
-At 4096 bytes/block, a 1 PiB device has a **256 GiB logical map**, which can be
-almost entirely holes. Its sparse data file still has a 1 PiB logical length.
-Your **host** filesystem must allow files of that size: common ext4 hosts with
-4 KiB blocks have a roughly 16 TiB per-file limit. Choose an appropriately
-configured filesystem such as XFS when experimenting beyond host limits.
-Creation fails if `ftruncate` cannot represent the requested capacity.
+### Privileged tests and larger experiments
 
-The [measured ext4 capacity experiment](docs/ext4-capacity-testing.md) mounted,
-wrote/read, remounted, and checked a **1 PiB filesystem with 4 KiB blocks**.
-With explicit lazy initialization and a large-file inode policy, normal ext4
-formatted in 98.11 seconds using 6.524 GiB of backing/map allocation;
-1 MiB bigalloc formatted in 0.42 seconds using 26.320 MiB.
-Bigalloc also passed at 4 PiB. These are controlled experimental configurations,
-not default-format or production-safety claims.
-
-Formatting the virtual disk and writing filesystem metadata consumes storage.
-A large sparse file inside the mounted filesystem normally reads as zero:
-the filesystem does not issue reads for its holes, so those holes **do not**
-expose generated device data. Merely running `truncate` inside ext4/XFS will
-not create a pseudorandom dataset. Experiments requiring generated bytes in
-allocated file extents need initialized extents, not just preallocation.
-
-See [large-file materialization](docs/ext4-large-file-materialization.md) for
-the reusable `tools/materialize-file.py` tool, measured ext4 preallocation
-costs, unwritten zero-read behavior, and the tested SetValidData boundary.
-
-### Experimental offline ext4 materialization
-
-The optional `procedural-ext4-materialize` tool converts fully allocated
-unwritten extents into initialized extents without writing the file's data
-blocks. Subsequent ordinary ext4 reads expose the existing contents associated
-with the same physical device blocks, including stable GENERATED data.
-It operates through the unmounted block device, not backing/map files.
-**Offline-only, no rollback, disposable test filesystems only.** This is not
-a supported Linux SetValidData implementation.
-
-Install `libext2fs-dev` to enable the optional build; use
-`-DGENBLOCK_WITH_EXT2FS=OFF` to omit it. See the
-[design and safety model](docs/ext4-offline-materialization.md) and
-[commands, measurements, and limitations](docs/ext4-materialization-testing.md).
-
-## Tests and validation status
-
-`ctest` normally runs engine, CLI, capacity-collector, file-allocation, and
-optional offline-image tests without root. Image tests skip clearly if
-e2fsprogs utilities or permissions to inspect active loop bindings are missing.
-Engine tests cover
-states 0/1/2/8/9, generated restart stability and a fixed generator vector,
-backing authority, discard/zero distinction, dictionary wraparound and growth,
-large sparse defaults, map chunk boundaries, invalid states/ranges, exclusive
-locks, failed backing-write ordering, and 512/4096-byte request normalization.
-CLI tests exercise commands and reopening in separate processes.
-
-Opt in to the test that creates and formats **its own** 256 MiB ublk device:
+Opt in explicitly; each test creates and formats its own disposable device:
 
 ```sh
 cmake -S . -B build -DGENBLOCK_PRIVILEGED_TESTS=ON
 cmake --build build
-sudo ctest --test-dir build -R ublk_integration --output-on-failure -V
+sudo ctest --test-dir build -L privileged --output-on-failure
 ```
 
-It tests stable reads, writes, flush, discard, write-zeroes, ext4 formatting,
-mount/file I/O/unmount, and stop/delete. It returns CTest's skip status if root,
-`/dev/ublk-control`, or required utilities are unavailable. Other startup/I/O
-failures are failures, not silently skipped tests.
+Missing root, ublk, or required utilities produces a clear skip; operational
+failures are not silently skipped. Recorded final validation passed all eight
+CTest entries on real Linux, including 36 image-test methods and the privileged
+ublk/preallocation/offline smoke tests. Release and ASan/UBSan ordinary suites
+also passed. These records are evidence for the tested versions, not a claim
+that every host supports the experiments.
 
-Initial validation was performed under Ubuntu 24.04 in WSL2 with GCC 13,
-libublksrv v1.9 and liburing 2.5. The release build passed with `-Werror`; all
-seven engine test groups and the CLI test passed. An engine-only debug build
-also passed both tests with AddressSanitizer and UndefinedBehaviorSanitizer.
-The untouched 1 TiB sparse device had no allocated data/map sectors; a tested
-materialized 4 KiB block's backing allocation fell from eight 512-byte sectors
-to zero after discard.
+For exact large-scale commands, safety checks, timing methods, and raw evidence,
+follow the experiment documents below rather than scaling the demo blindly.
 
-WSL2 runs a real Linux kernel, but that kernel had
-`CONFIG_BLK_DEV_UBLK` disabled. The adapter was compiled and linked; engine/CLI
-tests ran. Actual ublk requests, ext4 formatting, and mounting **were not
-validated** there. A WSL2 kernel with ublk enabled can run the integration test
-on the same machine after configuring and restarting WSL.
+## Reading the repository
 
-Subsequent validation on an Ubuntu 24.04 x86_64 VM with kernel
-`6.8.0-147-generic`, GCC 13, libublksrv v1.9, and liburing 2.5 passed the release
-build with `-Werror`, both nonprivileged tests, and the **actual privileged ublk
-integration test**. libublksrv was installed in an isolated non-default prefix,
-also exercising that build configuration. Stable generated reads, writes,
-flush, discard-to-generated, write-zeroes, ext4 formatting, mount/file I/O,
-unmount, and stop/delete all passed. The pre/post ublk device inventories
-matched. This validates the tested Linux configuration, not arbitrary kernels,
-XFS, crash recovery, or production use.
+The implementation keeps GENERATED, WRITTEN, ZERO, DICTIONARY, UNWRITTEN, and
+INITIALIZED visible in the code. Small interfaces and direct state transitions
+make it possible to move between the explanation, design, implementation, tests,
+and evidence without decoding a framework.
 
-## Limitations and future work
+| Path | What to look for |
+|---|---|
+| [`src/engine.cpp`](src/engine.cpp), [`include/genblock/`](include/genblock/) | Recipes, generator, sparse storage, dictionary addressing and persistence |
+| [`src/request.cpp`](src/request.cpp), [`src/ublk.cpp`](src/ublk.cpp) | Sector normalization and the Linux ublk data path |
+| [`src/main.cpp`](src/main.cpp) | Creation, inspection and offline block-management commands |
+| [`tools/materialize-file.py`](tools/materialize-file.py) | Small, non-bulk-writing preallocation wrapper |
+| [`tools/ext4_materialize.cpp`](tools/ext4_materialize.cpp) | Guarded offline libext2fs metadata transition |
+| [`docs/design.md`](docs/design.md) | Exact on-disk format, state machine and durability boundaries |
+| [`docs/ext4-capacity-testing.md`](docs/ext4-capacity-testing.md) | Filesystem capacity ladder, geometry, timings and allocation |
+| [`docs/ext4-large-file-materialization.md`](docs/ext4-large-file-materialization.md) | Earlier supported-interface investigation: holes, fallocate, zero reads |
+| [`docs/ext4-offline-materialization.md`](docs/ext4-offline-materialization.md) | Offline eligibility, I/O guards, failure model and library licensing |
+| [`docs/ext4-materialization-testing.md`](docs/ext4-materialization-testing.md) | Completed offline file ladder, PiB filesystem cases and reproduction |
+| [`tests/`](tests/), [`tests/results/`](tests/results/) | Correctness/integration tests and sanitized measured evidence |
 
-One queue, synchronous per-block I/O, no coalescing, no recovery daemon, no
-resize, and no journal. Unflushed operations and in-place WRITTEN overwrites can
-be torn after a crash; range operations are not atomic. The 64-bit SplitMix64
-generator is for test data, not secrecy, adversarial dedup resistance, or a
-proof of globally unique bytes. See [the design](docs/design.md) for exact
-generation and persistence semantics.
+## License and author
 
-Next useful steps are XFS guest-filesystem validation, broader workload and
-fault-injection testing, and measured request coalescing. No
-compression, deduplication, snapshots, or remote backing are included.
+**genblock source code is licensed under the [MIT License](LICENSE).** It uses
+separately installed dependencies, including libublksrv, liburing, libext2fs, and
+libcom_err, each of which remains subject to its own license. The optional ext4
+materialization tool links against libext2fs; see the
+[libext2fs licensing note](docs/ext4-offline-materialization.md#licensing)
+if you plan to redistribute compiled binaries. No third-party library source is
+vendored in this repository.
 
-## Repository layout and license
-
-`include/genblock/` holds small engine/adapter interfaces; `src/` holds the
-engine, sector boundary, CLI, and ublk implementation. `tests/` contains engine,
-CLI, opt-in integration tests, and the explicitly privileged single-case
-`ext4_capacity.py` experiment harness. `docs/design.md` documents the on-disk format.
-CMake builds and installs `genblock` and, when its dependency is available,
-the separate `tools/ext4_materialize.cpp` executable.
-
-MIT licensed; see [LICENSE](LICENSE). libublksrv, liburing, and optional
-libext2fs/libcom_err are separately installed dependencies under their own
-licenses. See the [libext2fs licensing note](docs/ext4-offline-materialization.md#licensing)
-before distributing the optional linked executable. The project has no
-employer affiliation.
+Nandu Kirubanandan -- [knandu](https://github.com/knandu)
+&lt;knandu@live.com&gt;.

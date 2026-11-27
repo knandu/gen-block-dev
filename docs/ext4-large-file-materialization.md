@@ -1,5 +1,10 @@
 # Large-file preallocation on ext4/genblock
 
+This report records the earlier supported-interface investigation. The later
+[offline libext2fs experiment](ext4-offline-materialization.md) changes extent
+metadata on an unmounted filesystem; it does not change the finding here that
+there is no supported mounted SetValidData-equivalent operation.
+
 ## Motivation and terminology
 
 The Windows SetValidData comparison motivates a question, not an assumed Linux

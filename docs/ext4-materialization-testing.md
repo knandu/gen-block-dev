@@ -32,7 +32,7 @@ unmount, inspect, dry-run, mutation, three independent fsck calls, remounts,
 sample checks, and shutdown separately. GNU time records command wall/user/
 system time, maximum RSS, and exit status. Python monotonic timers cover
 in-process observations. The file helper separately records create/truncate,
-fallocate, and fdatasync time. Fast operations retain subsecond precision.
+fallocate, and fsync time. Fast operations retain subsecond precision.
 
 Tool command time includes validation, global fsck preflight, manifests, and
 conversion. Its internal conversion timer starts immediately before the unclean
@@ -181,9 +181,12 @@ sudo python3 tests/ext4_offline_integration.py --run \
 ```
 
 A PiB filesystem does not permit a PiB regular extent file here: 4K ext4's
-observed per-file limit is 16 TiB minus one block. Bigalloc's selected maximum
-is additionally rounded down to 1 MiB so no allocated cluster extends beyond
-EOF. The tool refuses over-EOF allocation rather than changing it.
+observed per-file limit is 16 TiB minus one block. For the bigalloc experiments,
+the harness selected file sizes aligned to the filesystem's cluster size, so the
+largest tested file was 16 TiB - 1 MiB. The materializer separately requires the
+file's extent mappings to cover the file exactly through EOF and enforces its
+supported bigalloc alignment constraints. Unaligned bigalloc files were not
+tested.
 
 The harness owns a unique temporary directory, checks backend process-start
 identity and device identity, checks mounted source identity before unmount,
@@ -265,19 +268,19 @@ are seconds; conversion excludes the separately timed safety preflight.
 ### Principal operation timings
 
 The normal 1 TiB file is about 970.66 GiB; the failed bigalloc file was about
-966.72 GiB. Neither can be a full TiB file on a TiB filesystem once metadata and
+966.7 GiB. Neither can be a full TiB file on a TiB filesystem once metadata and
 reserved space are accounted for.
 The medium controls have different file sizes; use the matched small ladder and
 the two nearly 16 TiB PiB cases for like-sized normal/bigalloc comparisons.
 
-| Device / geometry | create/truncate | fallocate | fdatasync | Inspect command | Dry-run command | Materialize command | Internal conversion |
+| Device / geometry | create/truncate | fallocate | fsync | Inspect command | Dry-run command | Materialize command | Internal conversion |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 1 TiB normal | 0.000176 | 0.902343 | 0.000162 | 0.145827 | 0.154166 | 0.337796 | 0.176204 |
 | 1 TiB bigalloc, 512 GiB file | 0.000172 | 0.376491 | 0.000138 | 0.013609 | 0.015956 | 0.073176 | 0.053392 |
 | 1 PiB normal | 0.000201 | 22.498151 | 0.000246 | 86.216906 | 86.218089 | 93.160665 | 4.744710 |
 | 1 PiB bigalloc | 0.000181 | 12.295153 | 0.000167 | 3.236143 | 3.287061 | 5.144559 | 1.777590 |
 
-The tiny fdatasync values are file synchronization times, not a claim that all
+The tiny fsync values are file synchronization times, not a claim that all
 filesystem checkpoint writes have reached the backing files. Physical charges
 continued growing through clean unmount. Storage comparisons therefore use the
 stable **before-materialize** checkpoint after unmount and read-only checks.
