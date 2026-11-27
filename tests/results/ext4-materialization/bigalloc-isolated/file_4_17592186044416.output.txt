@@ -1,0 +1,12 @@
+{
+  "requested_bytes": 17592186044416,
+  "timings_seconds": {
+    "create_truncate": 6.319000385701656e-05
+  },
+  "status": "failed",
+  "failed_stage": "create_truncate",
+  "error": "[Errno 27] File too large",
+  "logical_bytes": 0,
+  "filesystem_blocks_512": 0,
+  "filesystem_allocated_bytes": 0
+}

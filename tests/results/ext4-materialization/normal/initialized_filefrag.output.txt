@@ -1,0 +1,6 @@
+Filesystem type is: ef53
+File size of <case>/mount/probe is 8388608 (2048 blocks of 4096 bytes)
+ ext:     logical_offset:          physical_offset: length:    expected: flags:
+   0:        0..       0:          71..         71:      1:             
+   1:        1..    2047:          72..       2118:   2047:              last,unwritten,eof
+<case>/mount/probe: 1 extent found

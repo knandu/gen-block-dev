@@ -1,0 +1,3 @@
+Filesystem type is: ef53
+File size of <case>/mount/probe is 8388608 (2048 blocks of 4096 bytes)
+<case>/mount/probe: 0 extents found

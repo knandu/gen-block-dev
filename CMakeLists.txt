@@ -43,6 +43,8 @@ if(BUILD_TESTING)
     add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.py $<TARGET_FILE:genblock>)
     add_test(NAME capacity_harness COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_capacity_test.py)
+    add_test(NAME materialize_file COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/materialize_file_test.py)
     if(GENBLOCK_PRIVILEGED_TESTS)
         if(NOT GENBLOCK_WITH_UBLK)
             message(FATAL_ERROR "Privileged tests require GENBLOCK_WITH_UBLK=ON")
@@ -50,6 +52,12 @@ if(BUILD_TESTING)
         add_test(NAME ublk_integration COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:genblock>)
         set_tests_properties(ublk_integration PROPERTIES SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+        add_test(NAME materialization_integration COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_materialization.py
+            --run --binary $<TARGET_FILE:genblock>
+            --storage ${CMAKE_CURRENT_BINARY_DIR} --smoke)
+        set_tests_properties(materialization_integration PROPERTIES
+            SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
     endif()
 endif()
 

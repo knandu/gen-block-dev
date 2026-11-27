@@ -1,0 +1,1 @@
+0 -rw------- 1 root root 0 Nov 26 03:15 <case>/mount/file_3_1125899906842624

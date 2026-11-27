@@ -1,0 +1,13 @@
+Filesystem type is: ef53
+File size of <case>/mount/file_0_1073741824 is 1073741824 (262144 blocks of 4096 bytes)
+ ext:     logical_offset:          physical_offset: length:    expected: flags:
+   0:        0..   30719:          71..      30790:  30720:              unwritten
+   1:    30720..   63487:      491520..     524287:  32768:       30791: unwritten
+   2:    63488..   96255:      458752..     491519:  32768:      524288: unwritten
+   3:    96256..  129023:      425984..     458751:  32768:      491520: unwritten
+   4:   129024..  161791:      393216..     425983:  32768:      458752: unwritten
+   5:   161792..  194559:      360448..     393215:  32768:      425984: unwritten
+   6:   194560..  227327:      327680..     360447:  32768:      393216: unwritten
+   7:   227328..  258047:      296960..     327679:  30720:      360448: unwritten
+   8:   258048..  262143:      262144..     266239:   4096:      327680: last,unwritten,eof
+<case>/mount/file_0_1073741824: 9 extents found
