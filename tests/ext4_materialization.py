@@ -290,7 +290,7 @@ def run(args):
             path = mount / label
             stage(label + "_baseline_sync", ["sync", "-f", mount])
             before = allocation()
-            tool = pathlib.Path(__file__).resolve().parents[1] / "tools/materialize-file.py"
+            tool = pathlib.Path(__file__).resolve().parents[1] / "tools/preallocate-file.py"
             outcome = stage(label, [sys.executable, tool, path, str(size), "--sync"],
                             required=False, timeout=args.allocation_timeout)
             case = dict(requested_bytes=size, command=outcome["command"],

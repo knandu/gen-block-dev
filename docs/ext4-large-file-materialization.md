@@ -29,8 +29,8 @@ subsequent user-data writes free.
 ## Reusable tool
 
 ```sh
-python3 tools/materialize-file.py /mnt/test/huge.bin 1T --sync
-python3 tools/materialize-file.py /mnt/test/huge.bin 1TiB --sync --extents --replace
+python3 tools/preallocate-file.py /mnt/test/huge.bin 1T --sync
+python3 tools/preallocate-file.py /mnt/test/huge.bin 1TiB --sync --extents --replace
 ```
 
 Integer suffixes are binary: `1G` means 1 GiB, `1T` means 1 TiB.
@@ -281,7 +281,7 @@ reuse; the measured values are reported rather than equated.
 Each listed request was attempted in both geometries with:
 
 ```sh
-python3 tools/materialize-file.py <owned-file> <requested-bytes> --sync
+python3 tools/preallocate-file.py <owned-file> <requested-bytes> --sync
 ```
 
 | Request | Bytes | Normal truncate time us | Bigalloc truncate time us | Outcome in both |

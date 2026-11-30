@@ -67,8 +67,8 @@ if(BUILD_TESTING)
     add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.py $<TARGET_FILE:genblock>)
     add_test(NAME capacity_harness COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_capacity_test.py)
-    add_test(NAME materialize_file COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/tests/materialize_file_test.py)
+    add_test(NAME preallocate_file COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/preallocate_file_test.py)
     if(TARGET procedural-ext4-materialize)
         add_test(NAME ext4_offline_images COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_offline_test.py $<TARGET_FILE:procedural-ext4-materialize>

@@ -5,6 +5,14 @@ stable synthetic data without storing the initial contents. Ordinary filesystems
 and applications use ordinary storage interfaces; untouched blocks synthesize
 their contents deterministically.
 
+Naming: `gen-block-dev` is this repository; **genblock** is the project and
+`genblock` its device CLI. The experimental offline binary remains
+`procedural-ext4-materialize`, built from `tools/ext4_materialize.cpp`.
+Here **materialize** means converting a file's UNWRITTEN extents to INITIALIZED,
+not allocating recipe-map pages. Historical evidence retains the preallocation
+wrapper's former name, `materialize-file.py`; current commands use
+`tools/preallocate-file.py`.
+
 ## Why
 
 Virtual petabytes are easy. Useful virtual petabytes are harder.
@@ -140,7 +148,7 @@ These are the original **1 PiB filesystem** observations:
 
 Bigalloc groups allocation into clusters without changing the 4 KiB filesystem
 block size. In this configuration it substantially reduced block-group metadata
-and the scattered map pages materialized by metadata writes.
+and the scattered map pages allocated by metadata writes.
 **The tested e2fsprogs tooling warns that clusters greater than 16 times the
 block size are experimental; this geometry uses a ratio of 256.**
 
@@ -173,8 +181,8 @@ matched the recipes and generator. Quiet repeated direct reads recorded no
 device read sectors. Positive aggregate counters can also include metadata I/O;
 they are not proof of file-data reads.
 
-`tools/materialize-file.py` is the small `fallocate` wrapper used for that
-investigation. Despite its name, **it preallocates; it does not initialize
+`tools/preallocate-file.py` is the small `fallocate` wrapper used for that
+investigation. **It preallocates; it does not initialize
 extents or expose their underlying contents**.
 
 ### The Windows concept does not translate directly
@@ -429,7 +437,7 @@ unoptimized; its throughput is not a ceiling for ublk or this architecture.
 | ext4 filesystem capacity | Normal through 1 PiB; documented bigalloc through 4 PiB |
 | Individual ext4 file | 16 TiB - 4 KiB with tested 4 KiB extent geometry |
 | Offline conversion | Nearly 16 TiB files on 1 PiB filesystems; not a PiB file |
-| GENERATED recipe map | Sparse and cheap until metadata/modifications materialize pages |
+| GENERATED recipe map | Sparse and cheap until metadata/modifications allocate pages |
 | Nonzero recipe map | Can approach one physical byte per logical device block |
 | Actual writes | Consume real backing storage |
 | Metadata | Inodes, groups, journals, mount and fsck impose real costs |
@@ -632,7 +640,7 @@ and evidence without decoding a framework.
 | [`src/engine.cpp`](src/engine.cpp), [`include/genblock/`](include/genblock/) | Recipes, generator, sparse storage, dictionary addressing and persistence |
 | [`src/request.cpp`](src/request.cpp), [`src/ublk.cpp`](src/ublk.cpp) | Sector normalization and the Linux ublk data path |
 | [`src/main.cpp`](src/main.cpp) | Creation, inspection and offline block-management commands |
-| [`tools/materialize-file.py`](tools/materialize-file.py) | Small, non-bulk-writing preallocation wrapper |
+| [`tools/preallocate-file.py`](tools/preallocate-file.py) | Small, non-bulk-writing preallocation wrapper |
 | [`tools/ext4_materialize.cpp`](tools/ext4_materialize.cpp) | Guarded offline libext2fs metadata transition |
 | [`docs/design.md`](docs/design.md) | Exact on-disk format, state machine and durability boundaries |
 | [`docs/ext4-capacity-testing.md`](docs/ext4-capacity-testing.md) | Filesystem capacity ladder, geometry, timings and allocation |

@@ -131,7 +131,7 @@ initial validation result.
 ## Writes and durability
 
 An ordinary write first completes a full backing-file `pwrite`, then writes map
-byte 1. Zero input is still a normal materialized write; there is no content
+byte 1. Zero input is still a normal backed write; there is no content
 deduplication or automatic zero detection.
 
 This ordering prevents runtime publication of WRITTEN before the data write

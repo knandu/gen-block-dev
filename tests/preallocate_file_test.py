@@ -9,11 +9,11 @@ import sys
 import tempfile
 import unittest
 
-TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools/materialize-file.py"
+TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools/preallocate-file.py"
 
 
 @unittest.skipUnless(shutil.which("fallocate"), "Linux fallocate utility is required")
-class MaterializeTests(unittest.TestCase):
+class PreallocateTests(unittest.TestCase):
     def run_tool(self, path, size, *options):
         result = subprocess.run([sys.executable, str(TOOL), str(path), size, *options],
                                 capture_output=True, text=True)

@@ -377,7 +377,7 @@ def run(args):
         record.update(file_bytes=file_size, df_available_bytes=free_bytes,
                       file_selection="explicit" if args.file_bytes else "available-minus-1GiB/file-limit/aligned")
         stage("preallocate", [sys.executable, pathlib.Path(__file__).resolve().parents[1] /
-                             "tools/materialize-file.py", target, file_size, "--sync"])
+                             "tools/preallocate-file.py", target, file_size, "--sync"])
         record["preallocation"] = json.loads((results / "preallocate.output.txt").read_text())
         allocation("preallocated")
         before_fiemap = measure("fiemap_before", lambda: fiemap(target))

@@ -25,7 +25,7 @@ def size_bytes(text):
     return value
 
 
-def materialize(path, size, replace=False, sync=False, extents=False):
+def preallocate(path, size, replace=False, sync=False, extents=False):
     record = {"requested_bytes": size, "timings_seconds": {}, "status": "failed"}
     fd = None
     stage = "create_truncate"
@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--sync", action="store_true", help="time fsync separately after allocation")
     parser.add_argument("--extents", action="store_true", help="print filefrag on stderr; can be large")
     args = parser.parse_args()
-    result = materialize(args.file, args.size, args.replace, args.sync, args.extents)
+    result = preallocate(args.file, args.size, args.replace, args.sync, args.extents)
     print(json.dumps(result, indent=2))
     return 0 if result["status"] == "ok" else 1
 
