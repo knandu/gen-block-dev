@@ -155,6 +155,42 @@ uint64_t parse_number(const std::string& text) {
     return result;
 }
 
+RecipeReader::RecipeReader(const std::filesystem::path& config_path)
+    : config_fd_(open_file(config_path, O_RDONLY)) {
+    config_ = read_config(config_fd_.get());
+    data_fd_ = open_file(config_.data_path, O_RDONLY);
+    map_fd_ = open_file(config_.map_path, O_RDONLY);
+    if (same_file(config_fd_.get(), data_fd_.get()) ||
+        same_file(config_fd_.get(), map_fd_.get()) || same_file(data_fd_.get(), map_fd_.get()))
+        throw std::runtime_error("config, data, and map refer to the same inode");
+    if (static_cast<uint64_t>(file_stat(data_fd_.get()).st_size) != config_.capacity() ||
+        static_cast<uint64_t>(file_stat(map_fd_.get()).st_size) != config_.block_count)
+        throw std::runtime_error("backing or map size does not match config");
+}
+
+void RecipeReader::read_states(uint64_t first, std::span<uint8_t> output) const {
+    if (first > config_.block_count || output.size() > config_.block_count - first)
+        throw std::out_of_range("recipe range exceeds device");
+    read_exact(map_fd_.get(), output, first);
+}
+
+bool RecipeReader::held_by(int pid) const {
+    if (pid <= 0) return false;
+    const std::array expected {file_stat(config_fd_.get()), file_stat(data_fd_.get()),
+                               file_stat(map_fd_.get())};
+    std::array<bool, 3> found {};
+    for (const auto& entry : std::filesystem::directory_iterator("/proc/" + std::to_string(pid) + "/fd")) {
+        struct stat info {};
+        if (::stat(entry.path().c_str(), &info) < 0) {
+            if (errno == ENOENT) continue;
+            fail_errno("identify backend file descriptors");
+        }
+        for (size_t i = 0; i < expected.size(); ++i)
+            if (info.st_dev == expected[i].st_dev && info.st_ino == expected[i].st_ino) found[i] = true;
+    }
+    return std::all_of(found.begin(), found.end(), [](bool value) { return value; });
+}
+
 void Engine::create(const std::filesystem::path& config_path, uint64_t capacity,
                     uint32_t block_size, uint64_t seed,
                     const std::filesystem::path& data_path,

@@ -46,7 +46,12 @@ if(GENBLOCK_WITH_EXT2FS)
     if(EXT2FS_INCLUDE_DIR AND EXT2FS_LIBRARY AND COM_ERR_LIBRARY)
         add_executable(procedural-ext4-materialize tools/ext4_materialize.cpp)
         target_include_directories(procedural-ext4-materialize SYSTEM PRIVATE ${EXT2FS_INCLUDE_DIR})
-        target_link_libraries(procedural-ext4-materialize PRIVATE ${EXT2FS_LIBRARY} ${COM_ERR_LIBRARY})
+        target_link_libraries(procedural-ext4-materialize PRIVATE genblock_engine ${EXT2FS_LIBRARY} ${COM_ERR_LIBRARY})
+        if(GENBLOCK_WITH_UBLK)
+            target_include_directories(procedural-ext4-materialize SYSTEM PRIVATE ${UBLKSRV_INCLUDE_DIR})
+            target_link_libraries(procedural-ext4-materialize PRIVATE ${UBLKSRV_LIBRARY} PkgConfig::URING)
+            target_compile_definitions(procedural-ext4-materialize PRIVATE GENBLOCK_WITH_UBLK=1)
+        endif()
         install(TARGETS procedural-ext4-materialize RUNTIME DESTINATION bin)
     else()
         message(STATUS "Offline ext4 materialization disabled: install libext2fs development headers/libraries")
@@ -66,7 +71,8 @@ if(BUILD_TESTING)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/materialize_file_test.py)
     if(TARGET procedural-ext4-materialize)
         add_test(NAME ext4_offline_images COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_offline_test.py $<TARGET_FILE:procedural-ext4-materialize>)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_offline_test.py $<TARGET_FILE:procedural-ext4-materialize>
+            $<TARGET_FILE:genblock>)
         set_tests_properties(ext4_offline_images PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
     endif()
     if(GENBLOCK_PRIVILEGED_TESTS)
@@ -90,6 +96,21 @@ if(BUILD_TESTING)
                 --storage ${CMAKE_CURRENT_BINARY_DIR} --negative-tests)
             set_tests_properties(ext4_offline_integration PROPERTIES
                 SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+            foreach(RECIPE_CASE written zero-tail)
+                set(RECIPE_GEOMETRY normal)
+                if(RECIPE_CASE STREQUAL "zero-tail")
+                    set(RECIPE_GEOMETRY bigalloc)
+                endif()
+                add_test(NAME recipe_${RECIPE_CASE}_integration COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_offline_integration.py
+                    --run --binary $<TARGET_FILE:genblock>
+                    --materializer $<TARGET_FILE:procedural-ext4-materialize>
+                    --storage ${CMAKE_CURRENT_BINARY_DIR}
+                    --capacity-bytes 67108864 --file-bytes 8388608
+                    --geometry ${RECIPE_GEOMETRY} --recipe-case ${RECIPE_CASE})
+                set_tests_properties(recipe_${RECIPE_CASE}_integration PROPERTIES
+                    SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+            endforeach()
         endif()
     endif()
 endif()

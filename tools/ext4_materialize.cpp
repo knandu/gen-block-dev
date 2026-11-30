@@ -1,8 +1,13 @@
 // Experimental offline metadata tooling. No e2fsprogs implementation is copied.
 #include <ext2fs/ext2fs.h>
 #include <ext2fs/ext3_extents.h>
+#include "genblock/engine.hpp"
+#ifdef GENBLOCK_WITH_UBLK
+#include <ublksrv.h>
+#endif
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <charconv>
 #include <chrono>
@@ -18,6 +23,7 @@
 #include <linux/fs.h>
 #include <linux/loop.h>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -25,6 +31,7 @@
 #include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <type_traits>
 #include <unistd.h>
@@ -55,9 +62,10 @@ private:
 };
 
 struct Options {
-    std::string command, device, path, output;
+    std::string command, device, path, output, config;
     ext2_ino_t inode = 0;
     bool confirm = false, dry = false, verbose = false, image = false;
+    bool dictionary = false, written = false, zero = false;
     std::vector<std::string> arguments;
 };
 
@@ -88,6 +96,9 @@ Options options(int argc, char** argv) {
         if (arg == "--confirm-offline-metadata-change") result.confirm = true;
         else if (arg == "--dry-run") result.dry = true;
         else if (arg == "--verbose") result.verbose = true;
+        else if (arg == "--allow-dictionary") result.dictionary = true;
+        else if (arg == "--allow-written-i-know-this-may-expose-old-data") result.written = true;
+        else if (arg == "--allow-zero-i-know-this-is-not-generated") result.zero = true;
         else {
             if (++i == argc) throw std::invalid_argument("missing value for " + arg);
             const std::string value = argv[i];
@@ -98,6 +109,7 @@ Options options(int argc, char** argv) {
             }
             else if (arg == "--path") result.path = value;
             else if (arg == "--json-output") result.output = value;
+            else if (arg == "--genblock-config") result.config = value;
             else if (arg == "--inode") {
                 const auto ino = number(value);
                 if (ino > UINT32_MAX) throw std::invalid_argument("inode exceeds 32 bits");
@@ -111,6 +123,10 @@ Options options(int argc, char** argv) {
         throw std::invalid_argument("inspect does not accept mutation options");
     if (result.command == "materialize" && !result.dry && !result.confirm)
         throw std::invalid_argument("--confirm-offline-metadata-change is required");
+    if (!result.image && result.config.empty())
+        throw std::invalid_argument("--genblock-config is required for device recipe validation");
+    if (result.config.empty() && (result.dictionary || result.written || result.zero))
+        throw std::invalid_argument("recipe overrides require --genblock-config");
     return result;
 }
 
@@ -284,7 +300,71 @@ struct Report {
     Range inode_page{}, inode_window{};
     std::vector<std::string> reasons;
     std::map<std::string, bool> checks;
+    bool recipes_checked = false;
+    uint32_t device_block_size = 0;
+    std::array<uint64_t, 256> recipes {};
 };
+
+void bind_definition(const genblock::RecipeReader& recipes, int fd, const struct stat& identity) {
+    uint64_t size = 0;
+    int logical = 0;
+    system_check(::ioctl(fd, BLKGETSIZE64, &size) == 0 &&
+                 ::ioctl(fd, BLKSSZGET, &logical) == 0, "read device geometry");
+    if (size != recipes.config().capacity() || logical != static_cast<int>(recipes.config().block_size))
+        throw std::runtime_error("genblock definition does not match device geometry");
+#ifdef GENBLOCK_WITH_UBLK
+    const auto name = std::filesystem::canonical("/sys/dev/block/" +
+        std::to_string(major(identity.st_rdev)) + ":" + std::to_string(minor(identity.st_rdev))).filename().string();
+    if (!name.starts_with("ublkb")) throw std::runtime_error("recipe validation requires a whole ublk device");
+    const auto id = genblock::parse_number(name.substr(5));
+    if (id > INT32_MAX) throw std::runtime_error("invalid ublk device ID");
+    ublksrv_dev_data data {};
+    data.dev_id = static_cast<int>(id);
+    std::unique_ptr<ublksrv_ctrl_dev, decltype(&ublksrv_ctrl_deinit)>
+        control(ublksrv_ctrl_init(&data), &ublksrv_ctrl_deinit);
+    if (!control || ublksrv_ctrl_get_info(control.get()) < 0 ||
+        !recipes.held_by(ublksrv_ctrl_get_dev_info(control.get())->ublksrv_pid))
+        throw std::runtime_error("definition is not held by this device's kernel-reported backend");
+#else
+    (void)identity;
+    throw std::runtime_error("device recipe validation requires a build with libublksrv");
+#endif
+}
+
+void recipe_precheck(const genblock::RecipeReader& reader, const Options& opts, Report& report) {
+    report.recipes.fill(0);
+    report.device_block_size = reader.config().block_size;
+    report.recipes_checked = true;
+    std::array<uint8_t, 64 * 1024> states {};
+    for (const auto& extent : report.extents) {
+        if (extent.physical > reader.config().capacity() / report.block_size ||
+            extent.length > reader.config().capacity() / report.block_size - extent.physical)
+            throw std::runtime_error("file extent exceeds genblock capacity");
+        const auto ratio = report.block_size / reader.config().block_size;
+        if (!ratio || report.block_size % reader.config().block_size)
+            throw std::runtime_error("filesystem blocks must be whole device blocks");
+        uint64_t first = extent.physical * ratio, remaining = uint64_t(extent.length) * ratio;
+        while (remaining) {
+            const auto count = static_cast<size_t>(std::min<uint64_t>(remaining, states.size()));
+            reader.read_states(first, {states.data(), count});
+            for (size_t i = 0; i < count; ++i) ++report.recipes[states[i]];
+            first += count;
+            remaining -= count;
+        }
+    }
+    bool passed = true;
+    for (size_t state = 0; state < report.recipes.size(); ++state) {
+        if (!report.recipes[state]) continue;
+        const bool allowed = state == 0 || (state == 1 && opts.written) || (state == 2 && opts.zero) ||
+            (state >= 8 && opts.dictionary && state - 8 < reader.config().dictionaries.size());
+        if (!allowed) {
+            passed = false;
+            report.reasons.push_back("disallowed target recipe " + std::to_string(state) +
+                                     ": " + std::to_string(report.recipes[state]) + " device blocks");
+        }
+    }
+    report.checks["all target device blocks have explicitly allowed recipes"] = passed;
+}
 
 void unattached_image(const struct stat& target) {
     for (const auto& entry : std::filesystem::directory_iterator("/sys/block")) {
@@ -539,6 +619,18 @@ std::string json(const Options& opts, const Report& report, bool proposed = fals
         << ",\"reasons\":[";
     for (size_t i = 0; i < report.reasons.size(); ++i) out << (i ? "," : "") << quote(report.reasons[i]);
     out << "],\"data_block_writes\":0,\"physical_mappings_changed\":false"
+        << ",\"recipe_precheck\":{\"performed\":" << (report.recipes_checked ? "true" : "false")
+        << ",\"device_block_size\":" << report.device_block_size
+        << ",\"allow_dictionary\":" << (opts.dictionary ? "true" : "false")
+        << ",\"allow_written_old_data\":" << (opts.written ? "true" : "false")
+        << ",\"allow_zero_not_generated\":" << (opts.zero ? "true" : "false")
+        << ",\"blocks_by_recipe\":{";
+    bool first_recipe = true;
+    for (size_t i = 0; i < report.recipes.size(); ++i) if (report.recipes[i]) {
+        out << (first_recipe ? "" : ",") << quote(std::to_string(i)) << ':' << report.recipes[i];
+        first_recipe = false;
+    }
+    out << "}}"
         << ",\"apparent_bytes_represented\":" << report.size
         << ",\"filesystem_blocks_represented\":" << (report.block_size ? report.size / report.block_size : 0)
         << ",\"safety_checks\":{";
@@ -651,6 +743,15 @@ int run(Options opts) {
     if (raw_fd < 0 && errno == EBUSY)
         throw std::runtime_error("device is mounted or otherwise busy; offline operation refused");
     Fd device(raw_fd);
+    std::unique_ptr<genblock::RecipeReader> recipes;
+    if (!opts.config.empty()) {
+        recipes = std::make_unique<genblock::RecipeReader>(opts.config);
+        if (!opts.image) bind_definition(*recipes, device.get(), identity);
+    }
+    if (opts.dictionary || opts.written || opts.zero)
+        std::cerr << "WARNING: explicit recipe overrides enabled: dictionary=" << opts.dictionary
+                  << ", WRITTEN (may expose deleted-file data)=" << opts.written
+                  << ", ZERO (not generated)=" << opts.zero << '\n';
     if (S_ISBLK(identity.st_mode)) {
         int logical = 0;
         system_check(::ioctl(device.get(), BLKSSZGET, &logical) == 0, "read device logical block size");
@@ -663,6 +764,7 @@ int run(Options opts) {
     {
         Filesystem reader(device.get(), false);
         before = inspect(reader.fs, opts);
+        if (recipes) recipe_precheck(*recipes, opts, before);
         before.checks["offline device/image identity and exclusive claim"] = true;
         if (before.reasons.empty()) preflight(device.get(), before);
         reader.audit.verify();
@@ -686,7 +788,11 @@ int run(Options opts) {
     sync_parent(result_path);
     offline(opts.device, device.get(), identity);
     Filesystem writer(device.get(), true);
-    const auto fresh = inspect(writer.fs, opts);
+    auto fresh = inspect(writer.fs, opts);
+    if (recipes) {
+        if (!opts.image) bind_definition(*recipes, device.get(), identity);
+        recipe_precheck(*recipes, opts, fresh);
+    }
     if (fresh.extents != before.extents || fresh.inode_bytes != before.inode_bytes ||
         fresh.uuid != before.uuid || !fresh.reasons.empty())
         throw std::runtime_error("filesystem changed since validation");
@@ -743,6 +849,9 @@ int run(Options opts) {
         reader.close();
     }
     after.status = "verified";
+    after.recipes_checked = before.recipes_checked;
+    after.device_block_size = before.device_block_size;
+    after.recipes = before.recipes;
     after.preflight_seconds = before.preflight_seconds;
     after.conversion_seconds = std::chrono::duration<double>(Clock::now() - start).count();
     after.metadata_bytes = writer.audit.requested_bytes;
@@ -759,7 +868,11 @@ int run(Options opts) {
 int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--help") {
         std::cout << "procedural-ext4-materialize inspect|materialize --device DEVICE --path /INTERNAL/PATH\n"
+                     "  --genblock-config CONFIG (required for devices; GENERATED-only by default)\n"
                      "  [--inode N] [--dry-run] [--verbose] [--json-output NEW_FILE]\n"
+                     "  [--allow-dictionary]\n"
+                     "  [--allow-written-i-know-this-may-expose-old-data]\n"
+                     "  [--allow-zero-i-know-this-is-not-generated]\n"
                      "  --image FILE is only for owned, unattached development fixtures, never backing/map files\n"
                      "  materialize requires --confirm-offline-metadata-change unless --dry-run\n"
                      "Experimental, offline only. Disposable ext4 filesystems; no rollback.\n";

@@ -37,8 +37,10 @@ libext2fs: change unwritten extent flags to initialized
 mount: ordinary ext4 reads reach the same physical device blocks
 ```
 
-The tool opens `/dev/ublkbN` through libext2fs. **Never pass genblock backing or
-map files.** Only the block backend knows their meaning and routing. The normal
+The tool opens `/dev/ublkbN` through libext2fs. **Never select genblock backing or
+map files as the filesystem.** `--genblock-config` separately opens the definition,
+backing, and recipe map read-only to validate their identities and target recipes;
+it never writes these files directly. The normal
 `--device` interface rejects regular files. A separate `--image` interface
 exists for owned, unattached development fixtures, not procedural backing files.
 The integration harness independently reads recipes for observation; it never
@@ -66,11 +68,11 @@ new filenames outside that filesystem:
 
 ```sh
 sudo ./build/procedural-ext4-materialize inspect \
-    --device "$DEV" --path /target --json-output "$OUT/inspect.json"
+    --device "$DEV" --genblock-config "$CONFIG" --path /target --json-output "$OUT/inspect.json"
 sudo ./build/procedural-ext4-materialize materialize \
-    --device "$DEV" --path /target --dry-run --json-output "$OUT/dry-run.json"
+    --device "$DEV" --genblock-config "$CONFIG" --path /target --dry-run --json-output "$OUT/dry-run.json"
 sudo ./build/procedural-ext4-materialize materialize \
-    --device "$DEV" --path /target --confirm-offline-metadata-change \
+    --device "$DEV" --genblock-config "$CONFIG" --path /target --confirm-offline-metadata-change \
     --json-output "$OUT/materialization.json"
 ```
 
@@ -84,6 +86,37 @@ argument, access, library, or integrity errors. Successful mutation returns 0
 with a separate completion report whose status is `verified`. Its `eligible`
 field is false because an initialized file cannot be converted a second time.
 Do not confuse that field with the outcome.
+
+## Mandatory recipe precheck
+
+Device mode requires `--genblock-config`. The materializer, rather than a separate
+management command, owns the precheck so its exclusive device claim spans both
+validation and conversion. It checks every device block underneath every target
+extent, including all sub-blocks when a filesystem block spans multiple device
+blocks. Only GENERATED (0) is allowed by default.
+
+`--allow-dictionary` explicitly permits registered dictionary recipes.
+`--allow-written-i-know-this-may-expose-old-data` permits WRITTEN (1), which can
+expose data from deleted files. `--allow-zero-i-know-this-is-not-generated` permits
+ZERO (2); those blocks remain zero, not generated. Reserved and unregistered
+recipes are always refused. Overrides print a warning and are recorded, with
+the complete recipe histogram, in both plan and completion JSON.
+
+The reader pins all three definition files read-only, checks exact geometry and
+lengths, and compares their inode/device identities with the file descriptors
+held by the kernel-reported ublk backend PID. An unrelated all-GENERATED map
+with matching geometry is not sufficient. Device-mode validation consequently
+requires the libublksrv-enabled build.
+
+Read-only `pread` does not take the backend's exclusive advisory locks. This is
+safe under the supported operating conditions: keep that backend running, hold
+the filesystem unmounted under the materializer's exclusive whole-device claim,
+and do not run concurrent raw-device writers or external definition/backing/map
+editors. The backend locks continue excluding ordinary genblock management
+changes. The tool repeats its inventory and recipe precheck immediately before
+enabling metadata writes. This is not a defense against a privileged concurrent
+administrator. Explicit, unattached `--image` development fixtures may omit a
+definition; they do not carry the generated-data safety claim.
 
 ## Metadata operation
 
@@ -207,11 +240,13 @@ final 64 KiB to remove old end-of-device metadata. Here WRITE_ZEROES leaves ZERO
 recipes. A near-full 1 TiB bigalloc allocation included that tail; its unwritten
 file still read zero, but its raw contents were not entirely GENERATED.
 
-The harness refused before conversion rather than resetting recipes or
+The historical harness refused before conversion rather than resetting recipes or
 pretending those bytes were generated. A separately labeled 512 GiB control on
-the same-size fresh bigalloc device passed. The materializer itself does not
-guarantee a GENERATED dataset: it exposes whichever recipes already back the
-allocated blocks. The full-range recipe scan is a separate experimental check.
+the same-size fresh bigalloc device passed. The supported materializer now
+enforces that full-range prerequisite itself, by default. The integration harness
+still independently scans recipes before and after conversion. Its small live
+negative cases also check the actual mke2fs ZERO tail and blocks reused after
+writing and deleting a file, then exercise the explicit dangerous overrides.
 
 ## Licensing
 

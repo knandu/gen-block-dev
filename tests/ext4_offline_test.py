@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 BINARY = pathlib.Path(sys.argv.pop(1)).resolve()
+ENGINE = pathlib.Path(sys.argv.pop(1)).resolve()
 BLOCK = 4096
 ACK = "--confirm-offline-metadata-change"
 
@@ -113,7 +114,8 @@ class OfflineTests(unittest.TestCase):
     def test_device_mode_refuses_direct_regular_file_access(self):
         before = self.digest()
         result = subprocess.run([str(BINARY), "materialize", "--device", str(self.image),
-                                 "--path", "/target", ACK], capture_output=True, text=True)
+                                 "--path", "/target", "--genblock-config",
+                                 str(self.root / "disk.conf"), ACK], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("requires a block device", result.stderr)
         self.assertEqual(before, self.digest())
@@ -331,6 +333,70 @@ class OfflineTests(unittest.TestCase):
         self.debug(["mknod fifo p"])
         report = self.rejected(path="/fifo")
         self.assertEqual(report["file_type"], "other")
+
+    def recipe_fixture(self, state=0, device_block=4096):
+        config = self.root / "disk.conf"
+        command(ENGINE, "create", config, self.image.stat().st_size,
+                "--block-size", device_block, "--seed", 42)
+        _, report, _ = self.tool()
+        ratio = BLOCK // device_block
+        extent = report["extents"][0]
+        # Check the final device sub-block, not only the first 4K-block recipe.
+        lba = extent["physical"] * ratio + ratio - 1
+        with open(str(config) + ".map", "r+b", buffering=0) as mapping:
+            mapping.seek(lba)
+            mapping.write(bytes([state]))
+        return config, lba, sum(e["length"] for e in report["extents"]) * ratio
+
+    def test_generated_recipe_precheck_and_smaller_device_blocks(self):
+        config, _, count = self.recipe_fixture(device_block=512)
+        result, report, _ = self.tool("materialize", ACK, "--genblock-config", str(config))
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(report["recipe_precheck"]["blocks_by_recipe"], {"0": count})
+        self.assertEqual(report["recipe_precheck"]["device_block_size"], 512)
+        command("e2fsck", "-fn", self.image)
+
+    def test_recipe_refusals_do_not_mutate_filesystem_or_map(self):
+        config, lba, _ = self.recipe_fixture(device_block=512)
+        mapping = pathlib.Path(str(config) + ".map")
+        for state in (1, 2, 3, 8, 255):
+            with self.subTest(state=state):
+                with open(mapping, "r+b", buffering=0) as output:
+                    output.seek(lba)
+                    output.write(bytes([state]))
+                before = mapping.read_bytes()
+                report = self.rejected("--genblock-config", str(config))
+                self.assertIn(f"disallowed target recipe {state}: 1 device blocks", report["reasons"])
+                self.assertEqual(report["recipe_precheck"]["blocks_by_recipe"][str(state)], 1)
+                self.assertEqual(mapping.read_bytes(), before)
+
+    def test_explicit_recipe_overrides_are_reported(self):
+        for state, flag, field in (
+                (1, "--allow-written-i-know-this-may-expose-old-data", "allow_written_old_data"),
+                (2, "--allow-zero-i-know-this-is-not-generated", "allow_zero_not_generated"),
+                (8, "--allow-dictionary", "allow_dictionary")):
+            with self.subTest(state=state):
+                self.fixture()
+                for path in self.root.glob("disk.conf*"):
+                    path.unlink()
+                config, _, _ = self.recipe_fixture(state)
+                if state == 8:
+                    corpus = self.root / "dictionary"
+                    corpus.write_bytes(b"D" * BLOCK)
+                    command(ENGINE, "dictionary-add", config, corpus)
+                result, report, output = self.tool("materialize", ACK, "--genblock-config", str(config), flag)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertIn("WARNING", result.stderr)
+                self.assertTrue(report["recipe_precheck"][field])
+                completion = json.loads(pathlib.Path(str(output) + ".result.json").read_text())
+                self.assertTrue(completion["recipe_precheck"][field])
+                self.assertEqual(completion["recipe_precheck"]["blocks_by_recipe"][str(state)], 1)
+
+    def test_truncated_recipe_map_is_an_error_not_generated(self):
+        config, _, _ = self.recipe_fixture()
+        pathlib.Path(str(config) + ".map").write_bytes(b"")
+        report = self.rejected("--genblock-config", str(config))
+        self.assertIn("backing or map size does not match config", report["reasons"])
 
 
 if __name__ == "__main__":

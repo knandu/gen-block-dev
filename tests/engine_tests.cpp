@@ -266,14 +266,37 @@ void failed_write_ordering() {
     check(read(engine, 10) == expected, "failed backing write preserves generated contents");
 }
 
+void recipe_reader() {
+    TempDevice device;
+    Engine engine(device.config);
+    genblock::RecipeReader reader(device.config);
+    std::array<uint8_t, 4> states {};
+    reader.read_states(8, states);
+    check(states == std::array<uint8_t, 4>{}, "read-only reader sees sparse GENERATED recipes");
+    engine.write_block(8, std::vector<uint8_t>(4096, 0x55));
+    engine.zero_blocks(9, 1);
+    reader.read_states(8, states);
+    check(states == std::array<uint8_t, 4>{1, 2, 0, 0}, "reader works while backend locks are held");
+    check(reader.held_by(::getpid()), "open definition identities are recognized");
+    check(!reader.held_by(-1), "invalid backend identity is rejected");
+    const auto count = reader.config().block_count;
+    reader.read_states(count - states.size(), states);
+    must_fail([&] { reader.read_states(count - 1, states); });
+    must_fail([&] { reader.read_states(UINT64_MAX, states); });
+    check(::truncate(device.map.c_str(), 0) == 0, "truncate owned test map");
+    must_fail([&] { reader.read_states(0, states); });
+    must_fail([&] { genblock::RecipeReader truncated(device.config); });
+}
+
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, void (*)()>, 7> tests {{
+    const std::array<std::pair<const char*, void (*)()>, 8> tests {{
         {"generated", generated}, {"written/zero/discard", written_zero_discard},
         {"dictionaries", dictionaries}, {"sparse/ranges", sparse_and_ranges},
         {"errors/locking", errors_and_locking}, {"request boundary", boundary},
         {"failed write ordering", failed_write_ordering},
+        {"read-only recipes", recipe_reader},
     }};
     unsigned failures = 0;
     for (const auto& [name, test] : tests) {

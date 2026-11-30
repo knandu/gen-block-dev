@@ -31,6 +31,20 @@ struct Config {
     uint64_t capacity() const { return block_count * block_size; }
 };
 
+// Read-only observation while an exclusively claimed, unmounted device is
+// quiescent. This deliberately does not acquire the running Engine's locks.
+class RecipeReader {
+public:
+    explicit RecipeReader(const std::filesystem::path& config_path);
+    const Config& config() const { return config_; }
+    void read_states(uint64_t first, std::span<uint8_t> output) const;
+    bool held_by(int pid) const;
+
+private:
+    Fd config_fd_, data_fd_, map_fd_;
+    Config config_;
+};
+
 // All offsets and ranges in the engine are logical blocks, not Linux sectors.
 // An Engine owns exclusive advisory locks; calls on one instance are serialized
 // by the caller (the adapter has exactly one request-processing thread).

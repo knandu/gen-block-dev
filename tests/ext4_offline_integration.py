@@ -1,7 +1,7 @@
 """Explicitly privileged, owned-device tests of offline ext4 materialization.
 
-The materializer accesses the block device only. This harness independently
-reads the engine's recipe map, but never assigns recipes or writes file data.
+The materializer validates the definition and recipes itself. Independent map
+scans here additionally verify that conversion preserves target recipes.
 """
 
 import argparse
@@ -75,7 +75,7 @@ def positions(size, extents, random_count, device_size):
     return result
 
 
-def file_reads(path, device, samples, zero):
+def file_reads(path, device, samples, zero, allow_zero=False):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECT)
     try:
         for sample in samples:
@@ -95,7 +95,7 @@ def file_reads(path, device, samples, zero):
                 sample["aggregate_counter_proves_no_reads"] = after[1] == before[1]
             else:
                 sample.pop("aggregate_counter_proves_no_reads", None)
-                if digest != sample["raw_sha256"] or data == bytes(B):
+                if digest != sample["raw_sha256"] or (not allow_zero and data == bytes(B)):
                     raise RuntimeError("initialized file does not match recorded raw GENERATED data")
             sample.update(file_sha256=digest, read_seconds=elapsed, first_read_seconds=first,
                           device_read_sectors=after[1] - before[1])
@@ -103,7 +103,7 @@ def file_reads(path, device, samples, zero):
         os.close(fd)
 
 
-def raw_samples(device, recipe, samples, mount):
+def raw_samples(device, recipe, samples, mount, allowed_recipe=0):
     if mount.is_mount():
         raise RuntimeError("raw data observations require clean unmount")
     fd = os.open(device, os.O_RDONLY | os.O_DIRECT)
@@ -111,37 +111,43 @@ def raw_samples(device, recipe, samples, mount):
         with open(recipe, "rb") as mapping:
             for sample in samples:
                 state = os.pread(mapping.fileno(), 1, sample["physical_lba"])
-                if state != bytes(1):
+                if len(state) != 1 or state[0] not in (0, allowed_recipe):
                     raw, _ = observation.direct_read(fd, sample["physical"])
                     raise RuntimeError(
                         f"target data recipe {state.hex()} is not GENERATED: "
                         f"file_offset={sample['offset']} physical_lba={sample['physical_lba']} "
                         f"raw_is_zero={raw == bytes(B)} raw_sha256={hashlib.sha256(raw).hexdigest()}")
                 raw, elapsed = observation.direct_read(fd, sample["physical"])
-                if raw != observation.generated(42, sample["physical_lba"]):
-                    raise RuntimeError("raw device bytes differ from the independent seed/LBA generator")
-                sample.update(recipe_state=0, raw_sha256=hashlib.sha256(raw).hexdigest(),
+                expected = observation.generated(42, sample["physical_lba"]) if state[0] == 0 else \
+                    (bytes(B) if state[0] == 2 else observation.PAYLOAD)
+                if raw != expected:
+                    raise RuntimeError("raw device bytes differ from the independent recipe expectation")
+                sample.update(recipe_state=state[0], raw_sha256=hashlib.sha256(raw).hexdigest(),
                               raw_read_seconds=elapsed)
     finally:
         os.close(fd)
 
 
-def all_generated(recipe, extents):
+def all_generated(recipe, extents, allowed_recipe=0):
     digest = hashlib.sha256()
     total = 0
+    counts = {}
     with open(recipe, "rb") as source:
         for extent in extents:
             first, remaining = extent["physical"], extent["length"]
             while remaining:
                 count = min(remaining, 1024 ** 2)
                 data = os.pread(source.fileno(), count, first)
-                if len(data) != count or data != bytes(count):
-                    raise RuntimeError("a target data block is not GENERATED")
+                if len(data) != count or any(state not in (0, allowed_recipe) for state in set(data)):
+                    raise RuntimeError("a target data block has an unexpected recipe")
+                for state in set(data):
+                    counts[str(state)] = counts.get(str(state), 0) + data.count(state)
                 digest.update(data)
                 total += count
                 first += count
                 remaining -= count
-    return dict(recipe_bytes_checked=total, sha256=digest.hexdigest(), all_generated=True)
+    return dict(recipe_bytes_checked=total, sha256=digest.hexdigest(),
+                all_generated=set(counts) == {"0"}, blocks_by_recipe=counts)
 
 
 def run(args):
@@ -180,6 +186,10 @@ def run(args):
                   stages={}, cleanup_ok=False, samples=[], allocations={})
     device = None
     device_identity = None
+    expected_recipe = {"written": 1, "zero-tail": 2}.get(args.recipe_case, 0)
+    overrides = {1: ("--allow-written-i-know-this-may-expose-old-data",),
+                 2: ("--allow-zero-i-know-this-is-not-generated",)}.get(expected_recipe, ())
+    record["recipe_case"] = args.recipe_case
 
     def sanitize(text):
         for actual, replacement in ((str(work), "<case>"), (str(results.resolve()), "<results>"),
@@ -256,7 +266,7 @@ def run(args):
         before_writes = int(stats.read_text().split()[6])
         before_files = [p.stat().st_blocks for p in (data, recipe)]
         stage(label, [materializer, operation, "--device", device, "--path", "/target",
-                      "--json-output", output, *options])
+                      "--genblock-config", config, "--json-output", output, *options])
         if operation == "inspect" or "--dry-run" in options:
             if int(stats.read_text().split()[6]) != before_writes or \
                     [p.stat().st_blocks for p in (data, recipe)] != before_files:
@@ -265,16 +275,17 @@ def run(args):
             persist()
         return json.loads(output.read_text())
 
-    def negative(label, path, extra=()):
+    def negative(label, path, extra=(), definition=None):
         owned_device()
         stats = pathlib.Path("/sys/block") / pathlib.Path(device).name / "stat"
         before_writes = int(stats.read_text().split()[6])
         before_files = [p.stat().st_blocks for p in (data, recipe)]
         output = results / (label + ".json")
         rejected = stage(label, [materializer, "materialize", "--device", device,
-                                 "--path", path, "--json-output", output, *extra], required=False)
+                                 "--path", path, "--genblock-config", definition or config,
+                                 "--json-output", output, *extra], required=False)
         expected = 1 if label in ("reject_missing_ack", "reject_missing_path",
-                                   "reject_path_inode_mismatch") else 2
+                                   "reject_path_inode_mismatch", "reject_unrelated_definition") else 2
         if rejected["exit_status"] != expected or int(stats.read_text().split()[6]) != before_writes or \
                 [p.stat().st_blocks for p in (data, recipe)] != before_files:
             raise RuntimeError("rejected operation mutated the device")
@@ -293,6 +304,8 @@ def run(args):
         features = "64bit,meta_bg,^resize_inode" + (",bigalloc" if args.geometry == "bigalloc" else "")
         mkfs = ["mkfs.ext4", "-F", "-b", B, "-i", 4194304, "-O", features,
                 "-E", "lazy_itable_init=1,lazy_journal_init=1,nodiscard"]
+        if args.recipe_case == "zero-tail":
+            mkfs += ["-m", "0"]
         if args.geometry == "bigalloc":
             mkfs += ["-C", args.cluster_bytes]
         stage("mkfs_dry_run", [*mkfs, "-n", device])
@@ -301,9 +314,31 @@ def run(args):
         stage("geometry", ["dumpe2fs", "-h", device])
         stage("mount", ["mount", "-t", "ext4", "-o", "noinit_itable,noatime", device, mount])
         stage("df", ["df", "-B1", "-T", mount])
+        if args.recipe_case == "zero-tail":
+            # ext4 separately reserves clusters for metadata. Only this owned,
+            # near-full negative fixture disables that per-filesystem reserve.
+            owned_device()
+            reserve = pathlib.Path("/sys/fs/ext4") / pathlib.Path(device).name / "reserved_clusters"
+            record["fixture_original_reserved_clusters"] = int(reserve.read_text())
+            reserve.write_text("0\n")
+        target = mount / "target"
+        if args.recipe_case == "written":
+            def deleted_file():
+                with open(target, "xb", buffering=0) as output:
+                    for _ in range(args.file_bytes // B):
+                        output.write(observation.PAYLOAD)
+                    os.fsync(output.fileno())
+                record["deleted_file_extents"] = fiemap(target)
+                target.unlink()
+            measure("write_and_delete_old_file", deleted_file)
+            unmount("deleted_file_unmount")
+            stage("deleted_file_remount", ["mount", "-t", "ext4", "-o",
+                                          "noinit_itable,noatime", device, mount])
         available = os.statvfs(mount)
         free_bytes = available.f_bavail * available.f_frsize
-        if args.file_bytes:
+        if args.recipe_case == "zero-tail":
+            file_size = free_bytes // args.cluster_bytes * args.cluster_bytes
+        elif args.file_bytes:
             file_size = args.file_bytes
         else:
             # A whole-volume file cannot fit metadata/reserved blocks. Retain
@@ -314,7 +349,6 @@ def run(args):
             raise RuntimeError("target cannot safely fit the reported free-space geometry")
         record.update(file_bytes=file_size, df_available_bytes=free_bytes,
                       file_selection="explicit" if args.file_bytes else "available-minus-1GiB/file-limit/aligned")
-        target = mount / "target"
         stage("preallocate", [sys.executable, pathlib.Path(__file__).resolve().parents[1] /
                              "tools/materialize-file.py", target, file_size, "--sync"])
         record["preallocation"] = json.loads((results / "preallocate.output.txt").read_text())
@@ -323,6 +357,20 @@ def run(args):
         if any(not e["flags"] & observation.UNWRITTEN for e in before_fiemap):
             raise RuntimeError("target contains initialized extents before conversion")
         record["fiemap_before"] = before_fiemap
+        if args.recipe_case == "written":
+            overlap = sum(max(0, min(old["physical"] + old["length"], new["physical"] + new["length"]) -
+                              max(old["physical"], new["physical"]))
+                          for old in record["deleted_file_extents"] for new in before_fiemap)
+            if not overlap:
+                raise RuntimeError("fixture did not reuse the deleted file's physical blocks")
+            record["deleted_file_overlap_bytes"] = overlap
+        if args.recipe_case == "zero-tail":
+            tail = args.capacity_bytes - 65536
+            overlap = sum(max(0, min(e["physical"] + e["length"], args.capacity_bytes) -
+                              max(e["physical"], tail)) for e in before_fiemap)
+            if not overlap or record["device_tail_recipe_states"]["mkfs"] != [2] * 16:
+                raise RuntimeError("fixture did not overlap the actual mke2fs ZERO tail")
+            record["mke2fs_zero_tail_overlap_bytes"] = overlap
         persist()
         samples = mapped_samples(before_fiemap, positions(file_size, before_fiemap, args.samples,
                                                         args.capacity_bytes))
@@ -340,7 +388,8 @@ def run(args):
             before_writes = (pathlib.Path("/sys/block") / pathlib.Path(device).name / "stat").read_text().split()[6]
             before_allocation = allocation("before_mounted_rejection")
             rejection = stage("reject_mounted", [materializer, "materialize", "--device", device,
-                              "--path", "/target", "--confirm-offline-metadata-change"], required=False)
+                              "--path", "/target", "--genblock-config", config,
+                              "--confirm-offline-metadata-change"], required=False)
             after_writes = (pathlib.Path("/sys/block") / pathlib.Path(device).name / "stat").read_text().split()[6]
             if rejection["exit_status"] != 1 or before_writes != after_writes or \
                     allocation("after_mounted_rejection") != before_allocation or fiemap(target) != before_fiemap:
@@ -366,10 +415,20 @@ def run(args):
         unmount("unmount")
         stage("e2fsck_before", ["e2fsck", "-fn", device], timeout=180)
         before = tool("inspect", "inspect")
-        if not before["eligible"]:
+        if not before["eligible"] and not expected_recipe:
             raise RuntimeError("offline target is ineligible")
+        if expected_recipe:
+            if before["eligible"] or not before["recipe_precheck"]["blocks_by_recipe"].get(str(expected_recipe)):
+                raise RuntimeError("recipe fixture was not refused by the supported precheck")
+            negative("reject_target_recipe", "/target", ("--confirm-offline-metadata-change",))
         if args.negative_tests:
             ack = ("--confirm-offline-metadata-change",)
+            unrelated = work / "unrelated.conf"
+            stage("create_unrelated_definition", [binary, "create", unrelated, args.capacity_bytes,
+                                                  "--block-size", B, "--seed", 42,
+                                                  "--data", work / "unrelated.data",
+                                                  "--map", work / "unrelated.map"])
+            negative("reject_unrelated_definition", "/target", ack, definition=unrelated)
             for label, path, options in (
                     ("reject_missing_ack", "/target", ()),
                     ("reject_missing_path", "/absent", ack),
@@ -412,18 +471,19 @@ def run(args):
             for e in before["extents"]:
                 extra.update((e["logical"] * B, (e["logical"] + e["length"]) * B - B))
             samples = mapped_samples(before_fiemap, extra)
-        measure("raw_generated_samples", lambda: raw_samples(device, recipe, samples, mount))
+        measure("raw_generated_samples", lambda: raw_samples(device, recipe, samples, mount, expected_recipe))
         record["samples_before"] = [dict(s) for s in samples]
         persist()
-        record["map_before"] = measure("map_generated_before", lambda: all_generated(recipe, before["extents"]))
-        dry = tool("dry_run", "materialize", "--dry-run")
+        record["map_before"] = measure("map_generated_before",
+                                      lambda: all_generated(recipe, before["extents"], expected_recipe))
+        dry = tool("dry_run", "materialize", "--dry-run", *overrides)
         if dry["extents"] != before["extents"] or dry["data_block_writes"] != 0:
             raise RuntimeError("dry-run plan disagrees with inspect")
         # Inspect and dry-run must not submit any block-device writes.
         before_alloc = allocation("before_materialize")
         stats = (pathlib.Path("/sys/block") / pathlib.Path(device).name / "stat")
         before_sectors = int(stats.read_text().split()[6])
-        tool("materialize", "materialize", "--confirm-offline-metadata-change")
+        tool("materialize", "materialize", "--confirm-offline-metadata-change", *overrides)
         after_sectors = int(stats.read_text().split()[6])
         after = json.loads((results / "materialize.json.result.json").read_text())
         record["tool_result"] = {key: after[key] for key in (
@@ -443,7 +503,9 @@ def run(args):
         record["materialization_physical_growth"] = {
             name: after_alloc[name]["physical_bytes"] - before_alloc[name]["physical_bytes"]
             for name in after_alloc}
-        record["map_after"] = measure("map_generated_after", lambda: all_generated(recipe, after["extents"]))
+        record["recipe_precheck"] = after["recipe_precheck"]
+        record["map_after"] = measure("map_generated_after",
+                                     lambda: all_generated(recipe, after["extents"], expected_recipe))
         if record["map_before"] != record["map_after"]:
             raise RuntimeError("target recipe states changed")
         stage("e2fsck_after", ["e2fsck", "-fn", device], timeout=180)
@@ -458,22 +520,26 @@ def run(args):
         for new, sample in zip(mapped, samples):
             sample["unwritten_before"] = sample.pop("unwritten")
             sample["unwritten_after"] = new["unwritten"]
-        measure("sample_read_validation", lambda: file_reads(target, device, samples, False))
+        measure("sample_read_validation", lambda: file_reads(target, device, samples, False,
+                                                            allow_zero=expected_recipe == 2))
         if args.negative_tests:
             unmount("readonly_test_unmount")
             stage("readonly_test_mount", ["mount", "-t", "ext4", "-o", "ro,noinit_itable,noatime", device, mount])
             before_writes = int(stats.read_text().split()[6])
             rejected = stage("reject_readonly_mounted", [materializer, "materialize", "--device", device,
-                             "--path", "/target", "--confirm-offline-metadata-change"], required=False)
+                             "--path", "/target", "--genblock-config", config,
+                             "--confirm-offline-metadata-change"], required=False)
             if rejected["exit_status"] != 1 or int(stats.read_text().split()[6]) != before_writes:
                 raise RuntimeError("read-only mounted rejection failed")
         unmount("final_unmount")
         stage("e2fsck_final", ["e2fsck", "-fn", device], timeout=180)
         stage("second_remount", ["mount", "-t", "ext4", "-o", "noinit_itable,noatime", device, mount])
-        measure("repeat_sample_validation", lambda: file_reads(target, device, samples, False))
+        measure("repeat_sample_validation", lambda: file_reads(target, device, samples, False,
+                                                              allow_zero=expected_recipe == 2))
         record["samples"] = samples
         unmount("second_final_unmount")
-        record["map_final"] = measure("map_generated_final", lambda: all_generated(recipe, after["extents"]))
+        record["map_final"] = measure("map_generated_final",
+                                     lambda: all_generated(recipe, after["extents"], expected_recipe))
         allocation("final")
         persist()
     except Exception as error:
@@ -508,7 +574,8 @@ def run(args):
                     first += source.read()
             (results / "backend.output.txt").write_text(sanitize(first.decode(errors="replace")))
         if record["cleanup_ok"]:
-            for path in (config, data, recipe, context, work / "backend.log", work / "legacy.debugfs"):
+            for path in (config, data, recipe, context, work / "backend.log", work / "legacy.debugfs",
+                         work / "unrelated.conf", work / "unrelated.data", work / "unrelated.map"):
                 path.unlink(missing_ok=True)
             mount.rmdir()
             work.rmdir()
@@ -533,6 +600,8 @@ def main():
     parser.add_argument("--cluster-bytes", type=int)
     parser.add_argument("--samples", type=int, default=32)
     parser.add_argument("--negative-tests", action="store_true")
+    parser.add_argument("--recipe-case", choices=("written", "zero-tail"),
+                        help="owned negative fixture; explicitly exercise its dangerous override afterwards")
     parser.add_argument("--host-container-file")
     args = parser.parse_args()
     if args.capacity_bytes <= 0 or args.capacity_bytes % B or args.file_bytes < 0 or \
