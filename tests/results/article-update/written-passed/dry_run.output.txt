@@ -1,0 +1,10 @@
+WARNING: explicit recipe overrides enabled: dictionary=0, WRITTEN (may expose deleted-file data)=1, ZERO (not generated)=0
+e2fsck 1.47.0 (5-Feb-2023)
+Warning!  /proc/self/fd/9 is in use.
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/proc/self/fd/9: 12/16 files (8.3% non-contiguous), 3082/16384 blocks
+dry_run: UUID deae2206-c3f1-4283-9ca3-9dd4395d7113, inode 12, 8388608 bytes, 1 on-disk extents, depth 0

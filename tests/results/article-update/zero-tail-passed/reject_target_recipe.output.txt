@@ -1,0 +1,2 @@
+inspected: UUID 40801014-4518-47c1-b445-9bf25ac758af, inode 12, 62586880 bytes, 1 on-disk extents, depth 0
+INELIGIBLE: disallowed target recipe 2: 16 device blocks

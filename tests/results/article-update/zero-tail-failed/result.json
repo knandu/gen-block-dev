@@ -1,0 +1,377 @@
+{
+  "capacity_bytes": 67108864,
+  "device_block_size": 4096,
+  "seed": 42,
+  "geometry": "bigalloc",
+  "cluster_bytes": 65536,
+  "stages": {
+    "create_device": {
+      "command": [
+        "<genblock>",
+        "create",
+        "<case>/disk.conf",
+        "67108864",
+        "--block-size",
+        "4096",
+        "--seed",
+        "42",
+        "--data",
+        "<case>/disk.data",
+        "--map",
+        "<case>/disk.map"
+      ],
+      "wall_seconds": 0.005533943884074688,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 46,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 4224,
+      "time_exit_status": 0
+    },
+    "start": {
+      "command": [
+        "/usr/bin/python3",
+        "<repository>/tests/ext4_capacity.py",
+        "--_action",
+        "expose",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.044887791154906154,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 23,
+      "user_seconds": 0.02,
+      "system_seconds": 0.01,
+      "max_rss_kib": 19968,
+      "time_exit_status": 0
+    },
+    "mkfs_dry_run": {
+      "command": [
+        "mkfs.ext4",
+        "-F",
+        "-b",
+        "4096",
+        "-i",
+        "4194304",
+        "-O",
+        "64bit,meta_bg,^resize_inode,bigalloc",
+        "-E",
+        "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+        "-m",
+        "0",
+        "-C",
+        "65536",
+        "-n",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 0.004841172834858298,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 83,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2944,
+      "time_exit_status": 0
+    },
+    "mkfs": {
+      "command": [
+        "mkfs.ext4",
+        "-F",
+        "-b",
+        "4096",
+        "-i",
+        "4194304",
+        "-O",
+        "64bit,meta_bg,^resize_inode,bigalloc",
+        "-E",
+        "lazy_itable_init=1,lazy_journal_init=1,nodiscard",
+        "-m",
+        "0",
+        "-C",
+        "65536",
+        "-q",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 0.006098686018958688,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 3072,
+      "time_exit_status": 0
+    },
+    "geometry": {
+      "command": [
+        "dumpe2fs",
+        "-h",
+        "/dev/ublkb0"
+      ],
+      "wall_seconds": 0.004057290032505989,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 2008,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2944,
+      "time_exit_status": 0
+    },
+    "mount": {
+      "command": [
+        "mount",
+        "-t",
+        "ext4",
+        "-o",
+        "noinit_itable,noatime",
+        "/dev/ublkb0",
+        "<case>/mount"
+      ],
+      "wall_seconds": 0.004546561045572162,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2944,
+      "time_exit_status": 0
+    },
+    "df": {
+      "command": [
+        "df",
+        "-B1",
+        "-T",
+        "<case>/mount"
+      ],
+      "wall_seconds": 0.0036864790599793196,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 186,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2304,
+      "time_exit_status": 0
+    },
+    "preallocate": {
+      "command": [
+        "/usr/bin/python3",
+        "<repository>/tools/materialize-file.py",
+        "<case>/mount/target",
+        "61276160",
+        "--sync"
+      ],
+      "wall_seconds": 0.03234920301474631,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 451,
+      "user_seconds": 0.02,
+      "system_seconds": 0.0,
+      "max_rss_kib": 13056,
+      "time_exit_status": 0
+    },
+    "fiemap_before": {
+      "wall_seconds": 4.904996603727341e-05,
+      "exit_status": 0,
+      "status": "ok"
+    },
+    "cleanup_unmount": {
+      "command": [
+        "umount",
+        "<case>/mount"
+      ],
+      "wall_seconds": 0.006274526938796043,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 300,
+      "output_bytes": 0,
+      "user_seconds": 0.0,
+      "system_seconds": 0.0,
+      "max_rss_kib": 2816,
+      "time_exit_status": 0
+    },
+    "shutdown": {
+      "command": [
+        "/usr/bin/python3",
+        "<repository>/tests/ext4_capacity.py",
+        "--_action",
+        "shutdown",
+        "--context",
+        "<case>/context.json"
+      ],
+      "wall_seconds": 0.17385040502995253,
+      "exit_status": 0,
+      "status": "ok",
+      "timeout_seconds": 40,
+      "output_bytes": 39,
+      "user_seconds": 0.02,
+      "system_seconds": 0.01,
+      "max_rss_kib": 19968,
+      "time_exit_status": 0
+    }
+  },
+  "cleanup_ok": true,
+  "samples": [],
+  "allocations": {
+    "created": {
+      "backing": {
+        "apparent_bytes": 67108864,
+        "physical_bytes": 0
+      },
+      "map": {
+        "apparent_bytes": 16384,
+        "physical_bytes": 0
+      }
+    },
+    "mkfs": {
+      "backing": {
+        "apparent_bytes": 67108864,
+        "physical_bytes": 49152
+      },
+      "map": {
+        "apparent_bytes": 16384,
+        "physical_bytes": 8192
+      }
+    },
+    "preallocated": {
+      "backing": {
+        "apparent_bytes": 67108864,
+        "physical_bytes": 81920
+      },
+      "map": {
+        "apparent_bytes": 16384,
+        "physical_bytes": 8192
+      }
+    },
+    "failure": {
+      "backing": {
+        "apparent_bytes": 67108864,
+        "physical_bytes": 81920
+      },
+      "map": {
+        "apparent_bytes": 16384,
+        "physical_bytes": 8192
+      }
+    }
+  },
+  "recipe_case": "zero-tail",
+  "device_tail_recipe_states": {
+    "created": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "mkfs": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "preallocated": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ],
+    "failure": [
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2
+    ]
+  },
+  "owned_device_identity": [
+    65917,
+    1796040602516235897,
+    66305
+  ],
+  "file_bytes": 61276160,
+  "df_available_bytes": 61276160,
+  "file_selection": "explicit",
+  "preallocation": {
+    "requested_bytes": 61276160,
+    "timings_seconds": {
+      "create_truncate": 0.0001731598749756813,
+      "preallocate": 0.002386905951425433,
+      "sync": 0.00012414110824465752
+    },
+    "status": "ok",
+    "allocation_command": [
+      "fallocate",
+      "--length",
+      "61276160",
+      "--",
+      "/proc/self/fd/4"
+    ],
+    "allocation_exit_status": 0,
+    "logical_bytes": 61276160,
+    "filesystem_blocks_512": 119680,
+    "filesystem_allocated_bytes": 61276160
+  },
+  "fiemap_before": [
+    {
+      "logical": 0,
+      "physical": 4521984,
+      "length": 61276160,
+      "flags": 2049
+    }
+  ],
+  "error": "fixture did not overlap the actual mke2fs ZERO tail"
+}

@@ -1,0 +1,2 @@
+Filesystem     Type 1B-blocks   Used Available Use% Mounted on
+/dev/ublkb0    ext4  62717952 131072  61276160   1% <case>/mount

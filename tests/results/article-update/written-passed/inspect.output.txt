@@ -1,0 +1,2 @@
+inspected: UUID deae2206-c3f1-4283-9ca3-9dd4395d7113, inode 12, 8388608 bytes, 1 on-disk extents, depth 0
+INELIGIBLE: disallowed target recipe 1: 2048 device blocks

@@ -1,0 +1,55 @@
+dumpe2fs 1.47.0 (5-Feb-2023)
+Filesystem volume name:   <none>
+Last mounted on:          <not available>
+Filesystem UUID:          91b06c26-b4f5-48dd-8639-d961fe23064c
+Filesystem magic number:  0xEF53
+Filesystem revision #:    1 (dynamic)
+Filesystem features:      has_journal ext_attr dir_index filetype meta_bg extent 64bit flex_bg sparse_super large_file huge_file dir_nlink extra_isize bigalloc metadata_csum
+Filesystem flags:         signed_directory_hash 
+Default mount options:    user_xattr acl
+Filesystem state:         clean
+Errors behavior:          Continue
+Filesystem OS type:       Linux
+Inode count:              16
+Block count:              16384
+Reserved block count:     0
+Overhead clusters:        67
+Free blocks:              15280
+Free inodes:              5
+First block:              0
+Block size:               4096
+Cluster size:             65536
+Group descriptor size:    64
+Blocks per group:         524288
+Clusters per group:       32768
+Inodes per group:         16
+Inode blocks per group:   1
+Flex block group size:    16
+Filesystem created:       Mon Nov 30 12:10:02 2026
+Last mount time:          n/a
+Last write time:          Mon Nov 30 12:10:02 2026
+Mount count:              0
+Maximum mount count:      -1
+Last checked:             Mon Nov 30 12:10:02 2026
+Check interval:           0 (<none>)
+Lifetime writes:          9 kB
+Reserved blocks uid:      0 (user root)
+Reserved blocks gid:      0 (group root)
+First inode:              11
+Inode size:	          256
+Required extra isize:     32
+Desired extra isize:      32
+Journal inode:            8
+Default directory hash:   half_md4
+Directory Hash Seed:      c5e98510-fad1-4169-953e-643fd40a0388
+Journal backup:           inode blocks
+Checksum type:            crc32c
+Checksum:                 0xad0a9f86
+Journal features:         (none)
+Total journal size:       4096k
+Total journal blocks:     1024
+Max transaction length:   1024
+Fast commit length:       0
+Journal sequence:         0x00000001
+Journal start:            0
+

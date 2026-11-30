@@ -1,0 +1,20 @@
+{
+  "requested_bytes": 62586880,
+  "timings_seconds": {
+    "create_truncate": 0.00018465984612703323,
+    "preallocate": 0.0025144070386886597,
+    "sync": 0.00013433094136416912
+  },
+  "status": "ok",
+  "allocation_command": [
+    "fallocate",
+    "--length",
+    "62586880",
+    "--",
+    "/proc/self/fd/4"
+  ],
+  "allocation_exit_status": 0,
+  "logical_bytes": 62586880,
+  "filesystem_blocks_512": 122240,
+  "filesystem_allocated_bytes": 62586880
+}

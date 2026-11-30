@@ -513,6 +513,46 @@ configuring. CMake handles libublksrv v1.9's omitted include/library flags.
 clearly. Missing libext2fs disables only the optional executable;
 `-DGENBLOCK_WITH_EXT2FS=OFF` explicitly omits it.
 
+### End-to-end: zero file to generated file
+
+After building, run this single supported workflow on a ublk-enabled Linux host.
+It creates and owns its disposable device; do not supply an existing device:
+
+```sh
+sudo apt-get install gzip zstd xz-utils
+sudo python3 tests/ext4_offline_integration.py --run \
+    --binary build/genblock --materializer build/procedural-ext4-materialize \
+    --storage /var/tmp --results /var/tmp/genblock-demo-results --demo
+```
+
+The results directory must not already exist. The workflow uses a **1 GiB device,
+64 MiB file, normal 4 KiB ext4, not bigalloc**. It preallocates, scans the entire
+file for zeroes and measures compression, cleanly unmounts, runs the tool's
+GENERATED-only recipe precheck and offline conversion, runs `e2fsck -fn`,
+remounts, measures compression again, verifies independent seed/LBA samples,
+and repeats remount/read checks before teardown. Size, physical mappings,
+allocation and complete target recipe scans must remain unchanged.
+
+Real output from the original ublk-enabled validation machine
+([transcript and full evidence](tests/results/article-update/demo)):
+
+```text
+normal ext4: device=1073741824 bytes; file=67108864 bytes
+before: all_zero=true; gzip=65150; zstd=2119; xz=9896 bytes
+after: all_zero=false; gzip=67119122; zstd=67110413; xz=67112252 bytes
+recipe precheck: {'0': 16384} (0=GENERATED)
+e2fsck -fn: passed before/after/final; remount and repeated read verification: passed
+file size, physical mappings, allocation and target recipes: unchanged
+owned device shutdown and cleanup: passed
+```
+
+These are real full-stream compressor output sizes, not estimates. Compression
+commands, versions, SHA-256 values, timings, manifests and sample checks are in
+the evidence. The generated stream did not shrink with these gzip/zstd/xz runs;
+that does not make it cryptographic randomness or prove adversarial dedup
+resistance. The demo deliberately refuses larger/custom geometries, so it cannot
+accidentally send a multi-terabyte file through three compressors.
+
 ### A 256 MiB example
 
 <details>

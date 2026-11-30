@@ -1,0 +1,13 @@
+WARNING: explicit recipe overrides enabled: dictionary=0, WRITTEN (may expose deleted-file data)=0, ZERO (not generated)=1
+e2fsck 1.47.0 (5-Feb-2023)
+Warning!  /proc/self/fd/9 is in use.
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/proc/self/fd/9: 12/16 files (0.0% non-contiguous), 16384/16384 blocks
+verified: UUID 40801014-4518-47c1-b445-9bf25ac758af, inode 12, 62586880 bytes, 1 on-disk extents, depth 0
+No further conversion: target contains initialized extents
+Manifest: <case>-results/materialize.json
+Metadata I/O requested: 4114 bytes; target data-block writes: 0

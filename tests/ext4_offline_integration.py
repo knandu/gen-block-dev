@@ -150,11 +150,38 @@ def all_generated(recipe, extents, allowed_recipe=0):
                 all_generated=set(counts) == {"0"}, blocks_by_recipe=counts)
 
 
+def compression_profile(path):
+    digest, all_zero, size = hashlib.sha256(), True, 0
+    with open(path, "rb") as source:
+        while chunk := source.read(1024 ** 2):
+            size += len(chunk)
+            digest.update(chunk)
+            all_zero = all_zero and not any(chunk)
+    result = dict(input_bytes=size, all_zero=all_zero, sha256=digest.hexdigest(), compressed_bytes={},
+                  commands={}, versions={})
+    for name, options in (("gzip", ["-n", "-c"]), ("zstd", ["-q", "-c"]), ("xz", ["-c"])):
+        command = [name, *options]
+        result["commands"][name] = command
+        result["versions"][name] = subprocess.check_output([name, "--version"], text=True).splitlines()[0]
+        with open(path, "rb") as source, tempfile.TemporaryFile() as errors:
+            with subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE, stderr=errors) as process:
+                compressed = 0
+                while chunk := process.stdout.read(1024 ** 2):
+                    compressed += len(chunk)
+                if process.wait():
+                    errors.seek(0)
+                    raise RuntimeError(f"{name} failed: {errors.read(4096).decode(errors='replace')}")
+        result["compressed_bytes"][name] = compressed
+    return result
+
+
 def run(args):
     needed = ("mkfs.ext4", "e2fsck", "mount", "umount", "fallocate", "dumpe2fs",
               "blockdev", "timeout", "filefrag", "sync", "ldd")
     if args.negative_tests:
         needed += ("debugfs",)
+    if args.demo:
+        needed += ("gzip", "zstd", "xz")
     if not args.run:
         raise RuntimeError("explicit --run is required")
     if os.geteuid() != 0 or not pathlib.Path("/dev/ublk-control").exists() or \
@@ -380,6 +407,10 @@ def run(args):
             samples=len(samples),
             no_reads_proven=sum(s["aggregate_counter_proves_no_reads"] for s in samples),
             aggregate_counter_inconclusive=sum(not s["aggregate_counter_proves_no_reads"] for s in samples))
+        if args.demo:
+            record["before_compression"] = measure("before_compression", lambda: compression_profile(target))
+            if not record["before_compression"]["all_zero"]:
+                raise RuntimeError("full preallocated demo file did not read as zeroes")
         stage("filefrag_before", ["filefrag", "-v", target], timeout=60)
         # A mounted invocation must fail before it can write anything. Kernel
         # counters isolate the attempted tool from mount/unmount bookkeeping.
@@ -522,6 +553,12 @@ def run(args):
             sample["unwritten_after"] = new["unwritten"]
         measure("sample_read_validation", lambda: file_reads(target, device, samples, False,
                                                             allow_zero=expected_recipe == 2))
+        if args.demo:
+            record["after_compression"] = measure("after_compression", lambda: compression_profile(target))
+            after_profile = record["after_compression"]
+            if after_profile["all_zero"] or after_profile["input_bytes"] != file_size or \
+                    any(size < file_size for size in after_profile["compressed_bytes"].values()):
+                raise RuntimeError("demo did not produce the expected incompressible GENERATED contents")
         if args.negative_tests:
             unmount("readonly_test_unmount")
             stage("readonly_test_mount", ["mount", "-t", "ext4", "-o", "ro,noinit_itable,noatime", device, mount])
@@ -583,6 +620,19 @@ def run(args):
     # the live tools have finished using them.
     for path in results.glob("*.json"):
         path.write_text(sanitize(path.read_text()))
+    if args.demo and not failed and record["cleanup_ok"]:
+        lines = [f"normal ext4: device={args.capacity_bytes} bytes; file={record['file_bytes']} bytes"]
+        for label in ("before", "after"):
+            profile = record[label + "_compression"]
+            sizes = "; ".join(f"{name}={size}" for name, size in profile["compressed_bytes"].items())
+            lines.append(f"{label}: all_zero={str(profile['all_zero']).lower()}; {sizes} bytes")
+        lines += [f"recipe precheck: {record['recipe_precheck']['blocks_by_recipe']} (0=GENERATED)",
+                  "e2fsck -fn: passed before/after/final; remount and repeated read verification: passed",
+                  "file size, physical mappings, allocation and target recipes: unchanged",
+                  "owned device shutdown and cleanup: passed"]
+        transcript = "\n".join(lines) + "\n"
+        (results / "demo.txt").write_text(transcript)
+        print(transcript, end="")
     print(json.dumps(dict(failed=failed, cleanup_ok=record["cleanup_ok"], file_bytes=record.get("file_bytes"))))
     return 1 if failed or not record["cleanup_ok"] else 0
 
@@ -600,6 +650,8 @@ def main():
     parser.add_argument("--cluster-bytes", type=int)
     parser.add_argument("--samples", type=int, default=32)
     parser.add_argument("--negative-tests", action="store_true")
+    parser.add_argument("--demo", action="store_true",
+                        help="full zero scan and real gzip/zstd/xz sizes for the small normal-ext4 workflow")
     parser.add_argument("--recipe-case", choices=("written", "zero-tail"),
                         help="owned negative fixture; explicitly exercise its dangerous override afterwards")
     parser.add_argument("--host-container-file")
@@ -616,6 +668,9 @@ def main():
         if args.cluster_bytes < B or args.cluster_bytes > 1048576 or \
                 args.cluster_bytes & (args.cluster_bytes - 1):
             parser.error("cluster size must be a power of two from 4096 through 1048576")
+    if args.demo and (args.capacity_bytes != 1024 ** 3 or args.file_bytes != 64 * 1024 ** 2 or
+                      args.geometry != "normal" or args.recipe_case):
+        parser.error("--demo requires the default 1 GiB device / 64 MiB normal-ext4 file, no recipe fixture")
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     return run(args)
 

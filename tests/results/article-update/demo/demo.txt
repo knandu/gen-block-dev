@@ -1,0 +1,7 @@
+normal ext4: device=1073741824 bytes; file=67108864 bytes
+before: all_zero=true; gzip=65150; zstd=2119; xz=9896 bytes
+after: all_zero=false; gzip=67119122; zstd=67110413; xz=67112252 bytes
+recipe precheck: {'0': 16384} (0=GENERATED)
+e2fsck -fn: passed before/after/final; remount and repeated read verification: passed
+file size, physical mappings, allocation and target recipes: unchanged
+owned device shutdown and cleanup: passed
