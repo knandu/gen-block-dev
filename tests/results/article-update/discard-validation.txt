@@ -1,0 +1,2 @@
+PASS discard_zeroes_data=0; discard and write-zeroes advertised and independently verified
+PASS ublk read/write/flush/discard/zero/ext4/mount/teardown

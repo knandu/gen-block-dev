@@ -5,6 +5,30 @@ stable synthetic data without storing the initial contents. Ordinary filesystems
 and applications use ordinary storage interfaces; untouched blocks synthesize
 their contents deterministically.
 
+```text
+preallocate an ext4 file -> allocated UNWRITTEN extents -> file reads zeroes
+clean unmount + recipe precheck + offline conversion
+remount the same file    -> INITIALIZED extents         -> generated contents
+```
+
+The offline tool converts the file's UNWRITTEN extents to INITIALIZED via
+libext2fs, writing filesystem metadata only; file data blocks, size and mappings
+are unchanged. It refuses non-GENERATED target blocks unless explicitly overridden.
+
+**Historical normal-ext4 result:** a nearly 16 TiB file on a 1 PiB filesystem,
+with **7.534 GiB total backing + map**, including filesystem setup
+([evidence](docs/ext4-materialization-testing.md)). Start with the measured
+[64 MiB before/after demo](#end-to-end-zero-file-to-generated-file), not that scale.
+**Experimental, synthetic data only: [Limitations](#limitations).**
+
+**Requirements:** Linux **6.0+** with ublk enabled and permitted io_uring,
+libublksrv 1.9+, liburing 2.2+, and libext2fs for offline conversion.
+This is a [source-audited kernel/API floor](docs/kernel-and-discard-notes.md),
+not a claim of runtime testing on every release.
+
+<details>
+<summary>Names and terminology</summary>
+
 Naming: `gen-block-dev` is this repository; **genblock** is the project and
 `genblock` its device CLI. The experimental offline binary remains
 `procedural-ext4-materialize`, built from `tools/ext4_materialize.cpp`.
@@ -12,6 +36,8 @@ Here **materialize** means converting a file's UNWRITTEN extents to INITIALIZED,
 not allocating recipe-map pages. Historical evidence retains the preallocation
 wrapper's former name, `materialize-file.py`; current commands use
 `tools/preallocate-file.py`.
+
+</details>
 
 ## Why
 
@@ -115,6 +141,13 @@ block contains zeroes."** Trimmed blocks therefore return generated data, not
 necessarily zeroes. Reclamation is best effort; the recipe remains authoritative
 if hole punching fails. These ordering rules are not a crash-atomic transaction.
 
+The device does **not** advertise discard-as-zero: the live
+`blockdev --getdiscardzeroes` result is `0`. WRITE_ZEROES is separately advertised
+and implemented as ZERO. Audited e2fsprogs 1.47.0 gates its discard-zero
+optimization on that guarantee; the demo explicitly formats with `nodiscard`.
+See the [source audit and real-device checks](docs/kernel-and-discard-notes.md#discard-and-zeroes)
+for the exact tested boundary, rather than assuming all consumers behave alike.
+
 ## Why Linux ublk
 
 [ublk](https://github.com/ublk-org/ublksrv) lets a block device's data path live
@@ -212,6 +245,14 @@ structures. The analogy identifies the problem, but does not supply the Linux
 operation. Ordinary writes initialize ext4 extents by providing data; they would
 also turn our target blocks into WRITTEN and consume backing storage.
 
+Linux has no supported mounted equivalent here. The 2012
+[`FALLOC_FL_NO_HIDE_STALE` proposal](https://lwn.net/Articles/492959/)
+drew security objections, but [the ABI flag reservation remained](https://lwn.net/Articles/528107/);
+it is inaccurate to say the flag itself was simply rejected.
+Both the tested Linux 6.8 source and audited current upstream source reject that
+reserved bit with `EOPNOTSUPP`, before filesystem dispatch
+([exact sources](docs/kernel-and-discard-notes.md#no-hide-stale)).
+
 ### The offline experiment
 
 The next step was a separate tool, `procedural-ext4-materialize`. It uses
@@ -220,7 +261,8 @@ already allocated file's extent metadata through public library APIs:
 
 1. Create and preallocate the ordinary file; confirm unwritten zero reads.
 2. Cleanly unmount ext4, **keeping the ublk backend running**.
-3. Inspect and validate the filesystem; record a durable plan and convert
+3. Validate the filesystem and every target recipe (GENERATED-only by default);
+   record a durable plan and convert
    UNWRITTEN extents to INITIALIZED.
 4. Run `e2fsck`, remount, and verify ordinary file reads.
 
@@ -250,7 +292,9 @@ still generated on demand, not populated during conversion.
 The tool writes filesystem metadata, **not target file-data blocks**. File size,
 allocation count, and physical mappings stay the same. It does not assign
 recipes, turn target GENERATED blocks into WRITTEN, or special-case later reads.
-It opens the actual block device, never the procedural backing/map files.
+It writes through the actual block device. It separately reads the pinned
+definition/backing/map files to bind the running backend and validate recipes;
+it never writes those files directly.
 The result is an ordinary ext4 file, with no custom filesystem driver.
 
 This is offline administration, not a mounted Linux SetValidData API. The tool
@@ -294,6 +338,8 @@ Whole-command time includes the mandatory fsck preflight, inventory, and reports
 It must not be presented as the internal conversion time, or as data-write
 bandwidth. The later offline runs are separate from the original capacity
 table; they do not replace its format/check timings.
+These historical timings predate the new mandatory recipe prechecks and
+backend-definition binding; current commands perform that additional work.
 
 After the large file experiment, backing + map charges totaled **7.534 GiB**
 normal and **35.207 MiB** bigalloc, including filesystem setup and preallocation.
@@ -306,8 +352,8 @@ A near-full **1038013693952-byte (~966.7 GiB)** file on a 1 TiB bigalloc device
 provides a useful rejected case. mke2fs had cleared the final 64 KiB to ZERO,
 and the allocation included those blocks. The **test harness** stopped before
 conversion because its all-GENERATED dataset prerequisite was not satisfied.
-The C++ materializer itself does not know recipe states; it exposes whichever
-contents already back an eligible file. The separate 512 GiB control passed
+The current C++ materializer now enforces this prerequisite itself; the harness
+still checks it independently. The separate historical 512 GiB control passed
 without resetting recipes. Neither component silently changes underlying
 contents to manufacture a successful GENERATED result.
 
@@ -336,7 +382,12 @@ They are block-level operations, not a filesystem-aware way to select file
 contents. Filesystem metadata must not be reassigned. Changing recipes beneath
 UNWRITTEN extents would still leave file reads as zero.
 
-## Where the illusion stops
+## Limitations
+
+**Experimental, synthetic data only, disposable filesystems only. Never run the
+offline tool on filesystems holding real data.** WRITTEN blocks can contain data
+from deleted files; bypassing the default recipe refusal can expose that stale
+data. Dictionary recipes require explicit opt-in; ZERO is not generated data.
 
 Cheap to present or materialize does not mean cheap to store arbitrary writes,
 cheap to use every recipe, or cheap to process every byte. These are separate
@@ -457,7 +508,9 @@ crash-atomic transaction or rollback; no mounted ext4 SetValidData equivalent
 is claimed. Bigalloc's upstream experimental warning remains relevant.
 
 Capacity observations are not performance guarantees. Generated contents are
-deterministic SplitMix64-based test bytes, not cryptographic randomness,
+deterministic SplitMix64-based test bytes: incompressible to general-purpose
+compressors (gzip/zstd/xz) in the [measured demo](#end-to-end-zero-file-to-generated-file),
+but not cryptographic randomness,
 guaranteed globally unique data, or demonstrated adversarial dedup resistance.
 Synthetic contents are useful only where they are sufficient; they do not
 substitute for a representative real-world corpus.
@@ -467,6 +520,11 @@ substitute for a representative real-world corpus.
 ### Prerequisites and build
 
 Use Linux with `CONFIG_BLK_DEV_UBLK`, `/dev/ublk-control`, and permitted io_uring.
+Upstream ublk first shipped in Linux 6.0; this adapter uses that privileged
+baseline API, not later optional zero-copy, recovery or unprivileged features.
+See the [libublksrv compatibility audit](docs/kernel-and-discard-notes.md#kernel-floor).
+**Tested kernel:** `6.8.0-147-generic`, Ubuntu 24.04.5, separately from that
+source-derived minimum.
 The tested WSL2 kernel lacked ublk support: compilation and ordinary tests
 worked there, but actual block-device experiments ran on a ublk-enabled Linux VM.
 Root is required for device exposure and privileged tests. Prefer native Linux
@@ -619,10 +677,12 @@ sudo ctest --test-dir build -L privileged --output-on-failure
 ```
 
 Missing root, ublk, or required utilities produces a clear skip; operational
-failures are not silently skipped. Recorded final validation passed all eight
-CTest entries on real Linux, including 36 image-test methods and the privileged
-ublk/preallocation/offline smoke tests. Release and ASan/UBSan ordinary suites
-also passed. These records are evidence for the tested versions, not a claim
+failures are not silently skipped. The article update passed all **10 CTest
+entries** on the original real Linux machine, including **40 image-test methods**,
+the ublk/preallocation/offline tests and actual WRITTEN/ZERO recipe fixtures
+([new evidence](tests/results/article-update)). The older recorded validation
+passed eight entries and 36 image methods; its release and ASan/UBSan ordinary
+suites also passed. These records are evidence for the tested versions, not a claim
 that every host supports the experiments.
 
 For exact large-scale commands, safety checks, timing methods, and raw evidence,

@@ -65,7 +65,11 @@ file reads must return zero. After clean unmount, raw device reads independently
 match the seed/LBA generator. The harness scans **every target data-block recipe
 byte**, not just sampled bytes, before conversion, afterward, and after final
 validation; all three SHA256 results must agree and contain only GENERATED.
-The tool does not open those map/backing files.
+At the time of those historical measurements, the tool did not open the
+map/backing files. The current tool additionally pins them read-only and
+performs its own full-range recipe precheck; see the
+[current safety contract](ext4-offline-materialization.md#mandatory-recipe-precheck).
+The historical timings do not include that added work.
 
 Every physical/logical mapping, extent length, file size, allocation count, and
 tree depth must match the precommit inventory. Post-conversion FIEMAP must no
@@ -209,16 +213,19 @@ Do not remove a retained busy container or stop a device by guessing its ID.
 
 For an already formatted disposable device with a preallocated `/target`,
 keep the backend running and cleanly unmount its filesystem:
+`CONFIG` must name that running device's genblock definition. Current tool
+commands require it; the historical measurements above predate this tool-owned
+recipe check.
 
 ```sh
 sudo umount "$MNT"
 sudo e2fsck -fn "$DEV"
 sudo ./build/procedural-ext4-materialize inspect --device "$DEV" --path /target \
-    --json-output "$OUT/inspect.json"
+    --genblock-config "$CONFIG" --json-output "$OUT/inspect.json"
 sudo ./build/procedural-ext4-materialize materialize --device "$DEV" --path /target \
-    --dry-run --json-output "$OUT/dry-run.json"
+    --genblock-config "$CONFIG" --dry-run --json-output "$OUT/dry-run.json"
 sudo ./build/procedural-ext4-materialize materialize --device "$DEV" --path /target \
-    --confirm-offline-metadata-change --json-output "$OUT/materialization.json"
+    --genblock-config "$CONFIG" --confirm-offline-metadata-change --json-output "$OUT/materialization.json"
 sudo e2fsck -fn "$DEV"
 sudo mount -t ext4 -o noinit_itable,noatime "$DEV" "$MNT"
 sudo filefrag -v "$MNT/target"

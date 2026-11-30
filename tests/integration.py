@@ -15,7 +15,7 @@ def main():
     if os.geteuid() != 0 or not pathlib.Path("/dev/ublk-control").exists():
         print("SKIP: requires root and /dev/ublk-control (CONFIG_BLK_DEV_UBLK)")
         return 77
-    for command in ("blkdiscard", "mkfs.ext4", "mount", "umount"):
+    for command in ("blkdiscard", "blockdev", "mkfs.ext4", "mount", "umount"):
         if not shutil.which(command):
             print(f"SKIP: missing {command}")
             return 77
@@ -52,6 +52,10 @@ def main():
             assert device is not None, "backend did not announce its device"
             while not device.exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
+            assert run("blockdev", "--getdiscardzeroes", device).stdout.strip() == "0"
+            queue = pathlib.Path("/sys/block") / device.name / "queue"
+            assert int((queue / "discard_max_bytes").read_text()) > 0
+            assert int((queue / "write_zeroes_max_bytes").read_text()) > 0
             fd = os.open(device, os.O_RDWR | os.O_SYNC)
             offset = 32 * 4096
             assert os.pread(fd, 4096, offset) == expected
@@ -101,6 +105,7 @@ def main():
                     backend.wait()
             backend.stdout.close()
             log.close()
+    print("PASS discard_zeroes_data=0; discard and write-zeroes advertised and independently verified")
     print("PASS ublk read/write/flush/discard/zero/ext4/mount/teardown")
     return 0
 
