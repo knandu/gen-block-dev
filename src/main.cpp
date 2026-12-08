@@ -23,7 +23,7 @@ constexpr std::string_view usage =
     "genblock read CONFIG BLOCK OUTPUT_FILE\n"
     "genblock write CONFIG BLOCK INPUT_FILE\n"
     "genblock start CONFIG                 (foreground; SIGINT/SIGTERM stops)\n"
-    "genblock stop DEVICE_ID               (unmount first)\n"
+    "genblock stop DEVICE_ID [--expected-pid PID] (unmount first)\n"
     "Numbers are unsigned decimal; capacity is rounded down to whole blocks.\n";
 
 unsigned small_number(const std::string& text) {
@@ -114,12 +114,19 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (command == "stop") {
-            require_args(argc, 3);
+            unsigned expected_pid = 0;
+            if (argc == 5 && std::string_view(argv[3]) == "--expected-pid") {
+                expected_pid = small_number(argv[4]);
+                if (expected_pid == 0 || expected_pid > static_cast<unsigned>(std::numeric_limits<int>::max()))
+                    throw std::invalid_argument("invalid expected PID");
+            } else {
+                require_args(argc, 3);
+            }
             const auto id = small_number(argv[2]);
             if (id > static_cast<unsigned>(std::numeric_limits<int>::max()))
                 throw std::invalid_argument("device ID too large");
 #ifdef GENBLOCK_WITH_UBLK
-            genblock::stop_ublk(static_cast<int>(id));
+            genblock::stop_ublk(static_cast<int>(id), static_cast<int>(expected_pid));
 #else
             throw std::runtime_error("built without libublksrv support");
 #endif

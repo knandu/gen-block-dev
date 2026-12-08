@@ -26,6 +26,10 @@ libublksrv 1.9+, liburing 2.2+, and libext2fs for offline conversion.
 This is a [source-audited kernel/API floor](docs/kernel-and-discard-notes.md),
 not a claim of runtime testing on every release.
 
+**Kubernetes experiment:** the [node-local block CSI driver](csi/README.md)
+exposes self-contained volumes as Block PVCs. See the [single-node k3s lab
+setup](docs/dev-cluster.md); plugin-restart recovery is deliberately not included.
+
 <details>
 <summary>Names and terminology</summary>
 

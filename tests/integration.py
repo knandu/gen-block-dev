@@ -97,6 +97,11 @@ def main():
             run(binary, "read", config, 32, root / "reopened")
             assert (root / "reopened").read_bytes() == b"T" * 4096
             backend, device = start_backend(binary)
+            wrong_owner = subprocess.run(
+                [binary, "stop", device.name.removeprefix("ublkb"), "--expected-pid", "2147483647"],
+                capture_output=True, text=True, timeout=15)
+            assert wrong_owner.returncode != 0 and "another process" in wrong_owner.stderr
+            assert backend.poll() is None
             fd = os.open(device, os.O_RDWR | os.O_SYNC)
             assert os.pread(fd, 4096, offset) == b"T" * 4096
             run("blkdiscard", "--offset", offset, "--length", 4096, device)
@@ -116,7 +121,8 @@ def main():
             assert (mountpoint / "test").read_bytes() == payload
             run("umount", mountpoint)
             mounted = False
-            run(binary, "stop", int(device.name.removeprefix("ublkb")))
+            run(binary, "stop", int(device.name.removeprefix("ublkb")),
+                "--expected-pid", backend.pid)
             assert backend.wait(timeout=15) == 0
             deadline = time.monotonic() + 5
             while device.exists() and time.monotonic() < deadline:

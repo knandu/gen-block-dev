@@ -16,7 +16,7 @@ The following stable versions were selected from the official release feeds:
 | CSI provisioner | registry.k8s.io/sig-storage/csi-provisioner:v6.4.1 |
 | Node registrar | registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.1 |
 | Liveness probe | registry.k8s.io/sig-storage/livenessprobe:v2.20.1 |
-| Planned csi-sanity runner | kubernetes-csi/csi-test v5.6.0 |
+| csi-sanity runner | kubernetes-csi/csi-test v5.6.0 |
 
 Use the existing private libublksrv v1.9 installation when building genblock.
 Go's version above is the separately installed development toolchain, not the
@@ -69,7 +69,7 @@ Keep `/etc/rancher/k3s/k3s.yaml` root-readable; use `sudo k3s kubectl` instead
 of copying credentials into the checkout. Verify CoreDNS, metrics-server and
 local-path-provisioner are available. Traefik and ServiceLB must be absent.
 The existing `local-path` StorageClass remains the default; do not annotate
-the future genblock StorageClass as default.
+the genblock StorageClass as default.
 
 ## Cache the pinned CSI sidecars
 
@@ -102,7 +102,7 @@ flags or defaults from a different release.
 Provisioning requires a separately mounted filesystem at
 `/var/lib/genblock-backing`. The development filesystem is XFS with reflink=1.
 Check with `mountpoint -q` and `xfs_info`; never format a discovered disk as
-part of cluster startup. The future plugin must also verify the **host**
+part of cluster startup. The plugin also verifies the **host**
 mount: a container's hostPath bind mount alone can hide a missing host mount.
 
 Build plugin/test images locally and import OCI archives into k3s:
@@ -113,8 +113,8 @@ sudo k3s ctr images import /path/to/local-image.oci.tar
 
 Use the matching local image tag and an image pull policy that does not require
 a registry push. No container builder daemon or additional host packages have
-been installed. Driver image build scripts and deployment manifests remain
-gated on approval of the CSI design.
+been installed. See [the CSI build and test instructions](../csi/README.md)
+for the daemonless image builder and deployment manifests.
 
 Block mode belongs on the PVC (`volumeMode: Block`), not on StorageClass;
-StorageClass has no such field. The initial driver will not format filesystems.
+StorageClass has no such field. The initial driver does not format filesystems.

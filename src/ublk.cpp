@@ -246,9 +246,11 @@ void start_ublk(Engine& engine) {
     if (queue_error < 0) check_result(queue_error, "ublk queue processing");
 }
 
-void stop_ublk(int device_id) {
+void stop_ublk(int device_id, int expected_pid) {
     auto control = control_device(device_id);
     check_result(ublksrv_ctrl_get_info(control.get()), "UBLK GET_INFO");
+    if (expected_pid != 0 && ublksrv_ctrl_get_dev_info(control.get())->ublksrv_pid != expected_pid)
+        throw std::runtime_error("refusing to stop a device owned by another process");
     std::unique_ptr<char, decltype(&std::free)> json(ublksrv_tgt_get_dev_data(control.get()), &std::free);
     ublksrv_tgt_base_json base {};
     if (!json || ublksrv_json_read_target_base_info(json.get(), &base) < 0 ||
