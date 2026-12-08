@@ -786,6 +786,73 @@ that every host supports the experiments.
 For exact large-scale commands, safety checks, timing methods, and raw evidence,
 follow the experiment documents below rather than scaling the demo blindly.
 
+## Opt-in process recovery
+
+The default `start` behavior is unchanged: SIGINT/SIGTERM drains requests,
+flushes the backing files and deletes the device. User recovery is opt-in and
+requires a **genblock 2 volume directory**, libublksrv 1.9, and a kernel exposing
+`UBLK_F_USER_RECOVERY` and `UBLK_F_USER_RECOVERY_REISSUE`:
+
+```sh
+./build/genblock create example-volume 16777216 --directory --seed 42
+sudo ./build/genblock start example-volume --recoverable
+# After that server exits abruptly, reattach to its SAME kernel device:
+sudo ./build/genblock recover --volume example-volume
+```
+
+Both server commands run in the foreground and print the device path only after
+the runtime record is durable. `--recoverable` enables both flags at creation;
+it cannot retrofit a device created without them. The kernel preserves the
+device and ID when the process dies. Pending requests, including requests already
+issued to the old server, wait and are replayed after recovery. Repeating the
+same write, discard (GENERATED) or write-zeroes (ZERO) is logically idempotent.
+This does not add atomic writes or ordering guarantees for overlapping requests.
+See the kernel's [user recovery description](https://github.com/torvalds/linux/blob/v6.8/Documentation/block/ublk.rst#control-plane).
+
+The reserved `.genblock-runtime` record contains the volume UUID, device ID,
+server PID and device parameters. It is published with file fsync, atomic rename
+and directory fsync. Recovery holds the Engine's exclusive config/data/map locks
+and directory lifetime lock, and refuses live devices, missing/corrupt records,
+UUID/PID/parameter mismatches, or devices without recovery enabled. Boot ID and kernel `diskseq`
+also prevent confusing a reused device number with the original device.
+A pending PID in the record covers a process exit on either side of END_RECOVERY;
+it is cleared after the new server PID is committed. Do not edit or copy records
+between volumes. A second `start` refuses an existing record.
+
+SIGTERM still **stops and deletes** a recoverable device by default. To explicitly
+detach instead, add `--detach-on-signal` to `start --recoverable` or `recover`.
+SIGINT/SIGTERM then flushes at an engine request boundary and exits without
+STOP/DEL; the device waits for a new server. This is not background daemonization.
+Unmount and close applications before an orderly stop.
+
+To abandon recovery, first confirm the exact volume directory, then run:
+
+```sh
+sudo ./build/genblock stop --volume example-volume
+```
+
+This validates the waiting device's record, stops/deletes it, and removes the
+record. Already-pending I/O fails with EIO/ENODEV rather than short data. Close
+application descriptors after their I/O fails: final kernel deletion can wait
+for those references. Linux can return EOF for **subsequent** reads on a held
+descriptor after device removal; deletion is not an all-future-I/O error mode.
+After a successful orderly stop, normal volume deletion works again.
+
+**Limits:** Linux 6.8 has no `UBLK_F_USER_RECOVERY_FAIL_IO` fail-fast mode. Without
+a recovery server or explicit operator action, pending I/O can wait indefinitely.
+Recovery covers **process exit**, not reboot or power loss. Devices created
+before this change (or without `--recoverable`) cannot be recovered. An intact
+runtime record is required: a crash before initial record publication can leave
+an allocation requiring operator inspection/cleanup; recovery never guesses its
+identity. Recovery timings come from a nested-virtualization environment, not
+performance claims. CSI does not enable or supervise this feature yet.
+
+The privileged `ublk_recovery` CTest uses a separate, non-installed adapter with
+post-apply/pre-ack failure gates. It verifies checksummed 4 KiB blocks, pending
+write/discard/write-zeroes replay, twenty crash/recover cycles, refusals and
+concurrent recovery, SIGTERM/detach, and pending-I/O errors on operator deletion.
+The installed binary contains no failure gates.
+
 ## Reading the repository
 
 The implementation keeps GENERATED, WRITTEN, ZERO, DICTIONARY, UNWRITTEN, and

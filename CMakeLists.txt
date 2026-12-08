@@ -88,6 +88,19 @@ if(BUILD_TESTING)
         add_test(NAME ublk_directory_integration COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:genblock> --directory)
         set_tests_properties(ublk_directory_integration PROPERTIES SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+        add_executable(recovery_test_driver src/main.cpp src/ublk.cpp)
+        target_include_directories(recovery_test_driver SYSTEM PRIVATE ${UBLKSRV_INCLUDE_DIR})
+        target_link_libraries(recovery_test_driver PRIVATE genblock_engine
+            ${UBLKSRV_LIBRARY} PkgConfig::URING Threads::Threads)
+        target_compile_definitions(recovery_test_driver PRIVATE
+            GENBLOCK_WITH_UBLK=1 GENBLOCK_RECOVERY_TEST_HOOKS=1)
+        add_executable(ublk_probe tests/ublk_probe.cpp)
+        target_include_directories(ublk_probe SYSTEM PRIVATE ${UBLKSRV_INCLUDE_DIR})
+        target_link_libraries(ublk_probe PRIVATE ${UBLKSRV_LIBRARY} PkgConfig::URING)
+        add_test(NAME ublk_recovery COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery.py $<TARGET_FILE:genblock>
+            $<TARGET_FILE:recovery_test_driver> $<TARGET_FILE:ublk_probe>)
+        set_tests_properties(ublk_recovery PROPERTIES SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 300)
         add_test(NAME materialization_integration COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_materialization.py
             --run --binary $<TARGET_FILE:genblock>
