@@ -1,7 +1,7 @@
 name: CSI
 on:
   push:
-    branches: [main, feature/csi-driver]
+    branches: [main]
   pull_request:
 jobs:
   go:
@@ -19,3 +19,10 @@ jobs:
       - run: go test -race ./...
       - run: go vet ./...
       - run: go build ./cmd/...
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f csi/Dockerfile -t genblock-csi:test .
+      - run: docker run --rm genblock-csi:test --help
+      - run: docker run --rm --entrypoint /usr/local/bin/genblock genblock-csi:test --help

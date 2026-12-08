@@ -10,10 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"github.com/knandu/gen-block-dev/csi/internal/driver"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func main() {
@@ -23,13 +26,27 @@ func main() {
 	node := flag.String("node-id", os.Getenv("NODE_NAME"), "Kubernetes node name")
 	binary := flag.String("genblock", "/usr/local/bin/genblock", "genblock executable")
 	flag.Parse()
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer cancel()
 	d, err := driver.New(driver.Config{Backing: *backing, MountInfo: *mountinfo, NodeID: *node},
 		driver.CommandBackend{Binary: *binary}, driver.HostMounts{}, nil)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := d.Prepare(); err != nil {
-		log.Fatal(err)
+	for {
+		err := d.Prepare()
+		if err == nil {
+			break
+		}
+		if status.Code(err) != codes.FailedPrecondition {
+			log.Fatal(err)
+		}
+		log.Printf("waiting for backing mount: %v", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
 	}
 	path := strings.TrimPrefix(*endpoint, "unix://")
 	if !strings.HasPrefix(*endpoint, "unix://") || !filepath.IsAbs(path) {
@@ -65,8 +82,6 @@ func main() {
 	csi.RegisterIdentityServer(server, d)
 	csi.RegisterControllerServer(server, d)
 	csi.RegisterNodeServer(server, d)
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer cancel()
 	go func() { <-ctx.Done(); server.Stop() }()
 	log.Printf("%s %s serving CSI", driver.Name, driver.Version)
 	if err := server.Serve(listener); err != nil && ctx.Err() == nil {

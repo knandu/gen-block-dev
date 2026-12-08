@@ -4,11 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
@@ -210,8 +216,17 @@ func TestHostMountInfoNotContainerBind(t *testing.T) {
 	if err := os.WriteFile(host, []byte(line), 0600); err != nil {
 		t.Fatal(err)
 	}
-	target := "/var/lib/genblock-backing"
-	if err := os.WriteFile(self, []byte(line+"25 24 8:1 /var/lib/genblock-backing "+target+" rw - ext4 /dev/root rw\n"), 0600); err != nil {
+	target := filepath.Join(root, "backing")
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := uint64(info.Sys().(*syscall.Stat_t).Dev)
+	mountLine := fmt.Sprintf("25 24 %d:%d / %s rw - xfs /dev/backing rw\n", unix.Major(device), unix.Minor(device), target)
+	if err := os.WriteFile(self, []byte(line+mountLine), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if CheckMount(host, target) == nil {
@@ -220,7 +235,7 @@ func TestHostMountInfoNotContainerBind(t *testing.T) {
 	if err := CheckMount(self, target); err != nil {
 		t.Fatal("fixture bind mount should be visible", err)
 	}
-	if err := os.WriteFile(host, []byte(line+"26 24 8:3 / "+target+" rw - xfs /dev/backing rw\n"), 0600); err != nil {
+	if err := os.WriteFile(host, []byte(line+mountLine), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckMount(host, target); err != nil {
@@ -326,5 +341,91 @@ func TestUnpublishCleansUncommittedTargetButPreservesContents(t *testing.T) {
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != "not ours" {
 		t.Fatal("foreign target was changed", err)
+	}
+}
+
+func TestBackingDeviceMismatchGuardsWrites(t *testing.T) {
+	d, _, _ := fixture(t)
+	mountinfo := filepath.Join(t.TempDir(), "mountinfo")
+	info, err := os.Stat(d.config.Backing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := uint64(info.Sys().(*syscall.Stat_t).Dev)
+	line := fmt.Sprintf("25 24 %d:%d / %s rw - xfs /dev/backing rw\n",
+		unix.Major(device), unix.Minor(device)+1, d.config.Backing)
+	if err := os.WriteFile(mountinfo, []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.guard = func() error { return CheckMount(mountinfo, d.config.Backing) }
+	_, err = d.CreateVolume(context.Background(), createRequest("stale-bind"))
+	code(t, err, codes.FailedPrecondition)
+	if err := d.saveState(&State{}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(d.config.Backing)
+	if err != nil || len(entries) != 0 {
+		t.Fatal("mismatched mount created files", err)
+	}
+}
+
+func TestGetCapacityReportsFilesystemAvailability(t *testing.T) {
+	d, _, _ := fixture(t)
+	response, err := d.GetCapacity(context.Background(), &csi.GetCapacityRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var filesystem syscall.Statfs_t
+	if err := syscall.Statfs(d.config.Backing, &filesystem); err != nil {
+		t.Fatal(err)
+	}
+	if response.AvailableCapacity < 0 || response.AvailableCapacity > int64(filesystem.Blocks)*filesystem.Bsize || response.AvailableCapacity == maxCapacity {
+		t.Fatal("reported logical rather than filesystem capacity", response)
+	}
+	d.config.Backing = "/proc"
+	response, err = d.GetCapacity(context.Background(), &csi.GetCapacityRequest{})
+	if err != nil || response.AvailableCapacity != 0 {
+		t.Fatal("zero-available filesystem must report zero", response, err)
+	}
+	d.guard = func() error { return errors.New("unmounted") }
+	_, err = d.GetCapacity(context.Background(), &csi.GetCapacityRequest{})
+	code(t, err, codes.FailedPrecondition)
+}
+
+func TestStartupFailureCollectsLateDeviceID(t *testing.T) {
+	for _, scenario := range []string{"late", "unterminated", "unknown"} {
+		t.Run(scenario, func(t *testing.T) {
+			root := t.TempDir()
+			log := filepath.Join(root, "commands")
+			binary := filepath.Join(root, "genblock")
+			script := "#!/bin/sh\ncase \"$1\" in\nstart)\ntrap 'exit 0' TERM\nsleep .15\n"
+			if scenario == "late" {
+				script += "printf '/dev/ublkb999999\\n'\n"
+			}
+			if scenario == "unterminated" {
+				script += "printf '/dev/ublkb999999'\n"
+			}
+			script += "while :; do sleep .02; done;;\nstop)\nprintf '%s\\n' \"$*\" >> '" + log + "'\nkill -TERM \"$4\";;\ncleanup)\nprintf '%s\\n' \"$*\" >> '" + log + "';;\nesac\n"
+			if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			_, err := (CommandBackend{Binary: binary}).Start(ctx, root)
+			if err == nil {
+				t.Fatal("expected cancelled startup")
+			}
+			data, _ := os.ReadFile(log)
+			if scenario == "unknown" {
+				if !strings.Contains(err.Error(), "allocation ID unavailable") {
+					t.Fatal("unidentified allocation risk must be explicit", err)
+				}
+				if len(data) != 0 {
+					t.Fatal("must not guess an allocation ID", string(data))
+				}
+			} else if !strings.Contains(string(data), "cleanup 999999 --expected-pid ") {
+				t.Fatal("late/unterminated announcement was not cleaned by ID", string(data), err)
+			}
+		})
 	}
 }

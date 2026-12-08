@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const stopTimeout = 20 * time.Second
@@ -46,6 +48,15 @@ func CheckMount(info, target string) error {
 	}
 	if entry == nil {
 		return errors.New("exact host mount target absent")
+	}
+	infoStat, err := os.Stat(target)
+	if err != nil {
+		return err
+	}
+	device := uint64(infoStat.Sys().(*syscall.Stat_t).Dev)
+	actual := fmt.Sprintf("%d:%d", unix.Major(device), unix.Minor(device))
+	if entry[2] != actual {
+		return fmt.Errorf("container backing device %s differs from host mount device %s", actual, entry[2])
 	}
 	return nil
 }
@@ -235,7 +246,7 @@ func (p *commandProcess) Stop(ctx context.Context) error {
 
 var devicePattern = regexp.MustCompile(`^/dev/ublkb[0-9]+$`)
 
-func (b CommandBackend) Start(ctx context.Context, volume string) (Process, error) {
+func (b CommandBackend) Start(ctx context.Context, volume string) (result Process, startErr error) {
 	command := exec.Command(b.Binary, "start", volume)
 	command.Stderr = os.Stderr
 	stdout, err := command.StdoutPipe()
@@ -248,7 +259,7 @@ func (b CommandBackend) Start(ctx context.Context, volume string) (Process, erro
 	process := &commandProcess{command: command, done: make(chan struct{}), binary: b.Binary}
 	process.start, err = processStart(command.Process.Pid)
 	if err != nil {
-		_ = command.Process.Signal(syscall.SIGTERM)
+		_ = command.Process.Kill()
 		_ = command.Wait()
 		return nil, err
 	}
@@ -261,22 +272,55 @@ func (b CommandBackend) Start(ctx context.Context, volume string) (Process, erro
 	}()
 	go func() { process.err = command.Wait(); close(process.done) }()
 	ready := false
+	announcementSeen := false
+	setDevice := func(path string) {
+		announcementSeen = true
+		if devicePattern.MatchString(path) {
+			process.device = path
+		}
+	}
 	defer func() {
 		if !ready {
+			if !announcementSeen {
+				select {
+				case path := <-announced:
+					setDevice(path)
+				case <-process.done:
+				case <-time.After(time.Second):
+				}
+			}
 			stop, cancel := context.WithTimeout(context.Background(), stopTimeout)
 			defer cancel()
 			if err := process.Stop(stop); err != nil && process.Alive() {
 				_ = process.command.Process.Kill()
-				<-process.done
+			}
+			select {
+			case <-process.done:
+			case <-time.After(5 * time.Second):
+				startErr = errors.Join(startErr, errors.New("startup backend exit unconfirmed; allocation may require manual cleanup"))
+				return
+			}
+			if !announcementSeen {
+				setDevice(<-announced)
+			}
+			if process.device == "" {
+				startErr = errors.Join(startErr, errors.New("startup allocation ID unavailable; partial ublk allocation may require manual cleanup"))
+				return
+			}
+			cleanup, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cleanupCancel()
+			if _, err := b.Run(cleanup, "cleanup", strings.TrimPrefix(process.device, "/dev/ublkb"),
+				"--expected-pid", strconv.Itoa(process.PID())); err != nil {
+				startErr = errors.Join(startErr, fmt.Errorf("startup device cleanup failed: %w", err))
 			}
 		}
 	}()
 	select {
 	case path := <-announced:
+		setDevice(path)
 		if !devicePattern.MatchString(path) {
 			return nil, errors.New("backend did not announce a block device")
 		}
-		process.device = path
 	case <-process.done:
 		return nil, fmt.Errorf("backend exited during startup: %v", process.err)
 	case <-ctx.Done():

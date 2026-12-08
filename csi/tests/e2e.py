@@ -32,6 +32,10 @@ def devices():
     return sorted(p.name for p in pathlib.Path("/sys/block").glob("ublkb*"))
 
 
+def controls():
+    return sorted(p.name for p in pathlib.Path("/sys/class/ublk-char").glob("ublkc*"))
+
+
 def processes():
     result = []
     for process in pathlib.Path("/proc").iterdir():
@@ -57,6 +61,7 @@ def main():
         parser.error("requires root on the single-node lab")
     namespace = "genblock-e2e-" + uuid.uuid4().hex[:8]
     before_devices, before_processes = devices(), processes()
+    before_controls = controls()
     if args.seam and (before_devices or before_processes):
         raise RuntimeError("restart seam requires an idle node with no existing ublk devices/backends")
     volume = None
@@ -87,7 +92,7 @@ def main():
             raise RuntimeError("volume directory absent")
         print(kubectl("logs", "-n", namespace, "blockcheck"))
         if args.seam:
-            before = {"devices": devices(), "processes": len(processes())}
+            before = {"devices": devices(), "controls": controls(), "processes": len(processes())}
             plugin = kubectl("get", "pods", "-n", "genblock-system", "-l", "app=genblock-node",
                              "-o", "jsonpath={.items[0].metadata.name}")
             kubectl("delete", "pod", plugin, "-n", "genblock-system", "--wait=true", "--timeout=90s")
@@ -96,7 +101,7 @@ def main():
             phase = kubectl("get", "pod", "blockcheck", "-n", namespace, "-o", "jsonpath={.status.phase}")
             logs = kubectl("logs", "-n", namespace, "blockcheck")
             print("SEAM", json.dumps({"before": before, "after": {
-                "devices": devices(), "processes": len(processes()), "pod_phase": phase},
+                "devices": devices(), "controls": controls(), "processes": len(processes()), "pod_phase": phase},
                 "io_tail": logs.splitlines()[-5:]}))
         else:
             wait(lambda: kubectl("get", "pod", "blockcheck", "-n", namespace,
@@ -107,7 +112,11 @@ def main():
              not (root / ".csi-state" / (volume + ".json")).exists(), "volume/state cleanup failed")
         wait(lambda: devices() == before_devices and processes() == before_processes,
              "device/process inventory did not return to baseline")
-        print("PASS cleanup: volume directory and state gone; devices/processes match baseline")
+        if args.seam:
+            print("SEAM control allocations remaining above baseline:", sorted(set(controls()) - set(before_controls)))
+        else:
+            wait(lambda: controls() == before_controls, "kernel control allocations did not return to baseline")
+        print("PASS cleanup: volume directory and state gone; block devices/processes match baseline")
     finally:
         kubectl("delete", "namespace", namespace, "--wait=true", "--timeout=180s")
 

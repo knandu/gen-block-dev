@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"syscall"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
@@ -98,6 +99,9 @@ func (d *Driver) CreateVolume(ctx context.Context, r *csi.CreateVolumeRequest) (
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if !present {
+		if err := d.Check(); err != nil {
+			return nil, err
+		}
 		_, createErr := d.backend.Run(ctx, "create", d.volume(id), strconv.FormatInt(size, 10),
 			"--directory", "--seed", strconv.FormatUint(seed, 10), "--block-size", strconv.FormatUint(block, 10), "--id", id)
 		if createErr != nil {
@@ -201,7 +205,18 @@ func (d *Driver) GetCapacity(_ context.Context, r *csi.GetCapacityRequest) (*csi
 	if err != nil {
 		return nil, err
 	}
-	return &csi.GetCapacityResponse{AvailableCapacity: maxCapacity,
+	var filesystem syscall.Statfs_t
+	if err := syscall.Statfs(d.config.Backing, &filesystem); err != nil {
+		return nil, status.Error(codes.Internal, "stat backing filesystem: "+err.Error())
+	}
+	free := int64(0)
+	if filesystem.Bsize > 0 {
+		free = maxCapacity
+		if filesystem.Bavail <= uint64(maxCapacity)/uint64(filesystem.Bsize) {
+			free = int64(filesystem.Bavail) * filesystem.Bsize
+		}
+	}
+	return &csi.GetCapacityResponse{AvailableCapacity: free,
 		MaximumVolumeSize: wrapperspb.Int64(maxCapacity), MinimumVolumeSize: wrapperspb.Int64(int64(block))}, nil
 }
 

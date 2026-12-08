@@ -92,7 +92,10 @@ sudo k3s ctr run --rm \
 ```
 
 Distributed provisioning needs `--node-deployment`, a Downward-API `NODE_NAME`,
-topology and the driver's GetCapacity implementation. Set
+topology and the driver's GetCapacity implementation. GetCapacity reports actual
+backing free space; it does not reserve space or advertise synthetic capacity.
+WFFC's selected-node path does not use immediate-binding ownership capacity
+checks. Set
 `--node-deployment-immediate-binding=false`, `--strict-topology` and
 `--immediate-topology=false` for the WaitForFirstConsumer design. Do not copy
 flags or defaults from a different release.
@@ -104,6 +107,8 @@ Provisioning requires a separately mounted filesystem at
 Check with `mountpoint -q` and `xfs_info`; never format a discovered disk as
 part of cluster startup. The plugin also verifies the **host**
 mount: a container's hostPath bind mount alone can hide a missing host mount.
+The backing bind uses HostToContainer propagation and the plugin also compares
+its `st_dev` with host mountinfo's major:minor, refusing stale mount views.
 
 Build plugin/test images locally and import OCI archives into k3s:
 

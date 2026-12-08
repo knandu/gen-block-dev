@@ -100,6 +100,9 @@ func (d *Driver) Prepare() error {
 		return err
 	}
 	for _, path := range []string{d.config.Backing, d.volumeRoot(), d.stateRoot()} {
+		if err := d.Check(); err != nil {
+			return err
+		}
 		if err := os.Mkdir(path, 0700); err != nil {
 			if !errors.Is(err, os.ErrExist) {
 				return err

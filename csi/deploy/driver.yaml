@@ -99,13 +99,19 @@ spec:
             - name: kubelet
               mountPath: /var/lib/kubelet
               mountPropagation: Bidirectional
-            - {name: backing, mountPath: /var/lib/genblock-backing}
+            - name: backing
+              mountPath: /var/lib/genblock-backing
+              mountPropagation: HostToContainer
             - {name: mountinfo, mountPath: /host/mountinfo, readOnly: true}
           livenessProbe:
             httpGet: {path: /healthz, port: 9808}
             initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 3
+          startupProbe:
+            httpGet: {path: /healthz, port: 9808}
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             httpGet: {path: /healthz, port: 9808}
             initialDelaySeconds: 2

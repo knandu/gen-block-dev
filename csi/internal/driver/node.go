@@ -53,6 +53,9 @@ func syncDir(path string) error {
 }
 
 func (d *Driver) saveState(state *State) error {
+	if err := d.Check(); err != nil {
+		return err
+	}
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
@@ -120,6 +123,9 @@ func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequ
 			}
 		}
 		return nil, status.Error(codes.FailedPrecondition, "staged backend unavailable after plugin restart; unpublish and unstage before retry")
+	}
+	if err := d.Check(); err != nil {
+		return nil, err
 	}
 	process, err := d.backend.Start(ctx, d.volume(r.VolumeId))
 	if err != nil {
@@ -211,6 +217,9 @@ func (d *Driver) NodePublishVolume(ctx context.Context, r *csi.NodePublishVolume
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if !mounted {
+		if err := d.Check(); err != nil {
+			return nil, err
+		}
 		if err := d.mounts.Publish(state.Device, r.TargetPath, r.Readonly); err != nil {
 			return nil, status.Error(codes.Internal, "bind mount: "+err.Error())
 		}
