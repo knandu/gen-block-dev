@@ -218,6 +218,17 @@ def main():
         # Paths are persistent and absolute: reopening is independent of cwd.
         result = subprocess.run([binary, "info", str(config)], cwd="/", capture_output=True)
         assert result.returncode == 0, result.stderr
+        search_only = root / "search-only"
+        search_only.mkdir()
+        legacy = search_only / "legacy.conf"
+        run("create", legacy, 4096, "--seed", 42)
+        search_only.chmod(0o111)
+        try:
+            assert "seed 42" in run("info", legacy)
+            run("read", legacy, 0, root / "search-only-read")
+            assert len((root / "search-only-read").read_bytes()) == 4096
+        finally:
+            search_only.chmod(0o700)
         if not pathlib.Path("/dev/ublk-control").exists():
             run("start", config, ok=False)
             run("stop", 0, ok=False)

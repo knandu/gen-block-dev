@@ -303,18 +303,23 @@ void Engine::create(const std::filesystem::path& config_path, uint64_t capacity,
 
 Engine::Engine(const std::filesystem::path& config_path) {
     const auto file = config_file(config_path);
-    Fd directory(::open(file.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (directory.get() < 0 || ::flock(directory.get(), LOCK_SH | LOCK_NB) < 0)
-        fail_errno("volume directory is busy");
-    struct stat held {}, current {};
-    if (::fstat(directory.get(), &held) < 0 || ::stat(file.parent_path().c_str(), &current) < 0 ||
-        held.st_dev != current.st_dev || held.st_ino != current.st_ino)
-        throw std::runtime_error("config directory changed while opening");
-    config_fd_ = Fd(::openat(directory.get(), file.filename().c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW));
-    if (config_fd_.get() < 0) fail_errno("open config");
+    config_fd_ = open_file(file, O_RDWR);
     lock_file(config_fd_.get());
     config_ = read_config(config_fd_.get(), file);
-    if (config_.format_version == 2) volume_fd_ = std::move(directory);
+    if (config_.format_version == 2) {
+        Fd directory(::open(file.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        if (directory.get() < 0 || ::flock(directory.get(), LOCK_SH | LOCK_NB) < 0)
+            fail_errno("volume directory is busy");
+        struct stat held {}, current {};
+        if (::fstat(directory.get(), &held) < 0 || ::stat(file.parent_path().c_str(), &current) < 0 ||
+            held.st_dev != current.st_dev || held.st_ino != current.st_ino)
+            throw std::runtime_error("config directory changed while opening");
+        Fd current_config(::openat(directory.get(), file.filename().c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+        if (current_config.get() < 0) fail_errno("open volume config");
+        if (!same_file(config_fd_.get(), current_config.get()))
+            throw std::runtime_error("config changed while locking volume directory");
+        volume_fd_ = std::move(directory);
+    }
     data_fd_ = open_file(config_.data_path, O_RDWR);
     map_fd_ = open_file(config_.map_path, O_RDWR);
     if (same_file(config_fd_.get(), data_fd_.get()) ||
