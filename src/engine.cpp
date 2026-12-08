@@ -91,6 +91,21 @@ std::filesystem::path absolute_path(const std::filesystem::path& path) {
     return std::filesystem::absolute(path).lexically_normal();
 }
 
+std::filesystem::path config_file(const std::filesystem::path& path) {
+    auto file = absolute_path(path);
+    if (std::filesystem::is_directory(file)) file /= "volume.conf";
+    return std::filesystem::canonical(file.parent_path()) / file.filename();
+}
+
+std::filesystem::path confined_path(const std::filesystem::path& root,
+                                    const std::filesystem::path& path) {
+    const auto resolved = std::filesystem::weakly_canonical(path.is_absolute() ? path : root / path);
+    const auto relative = resolved.lexically_relative(root);
+    if (relative.empty() || relative == "." || *relative.begin() == "..")
+        throw std::invalid_argument("path resolves outside the volume directory");
+    return resolved;
+}
+
 void validate_geometry(uint32_t block_size, uint64_t block_count) {
     if (block_size < 512 || block_size > 4096 || !std::has_single_bit(block_size))
         throw std::invalid_argument("block size must be a power of two from 512 through 4096");
@@ -98,7 +113,7 @@ void validate_geometry(uint32_t block_size, uint64_t block_count) {
         throw std::invalid_argument("capacity is empty or exceeds signed 64-bit file offsets");
 }
 
-Config read_config(int fd) {
+Config read_config(int fd, const std::filesystem::path& path) {
     const auto size = file_stat(fd).st_size;
     if (size <= 0 || size > 1024 * 1024) throw std::runtime_error("invalid config size");
     std::vector<uint8_t> bytes(static_cast<size_t>(size));
@@ -106,12 +121,18 @@ Config read_config(int fd) {
     std::istringstream input(std::string(bytes.begin(), bytes.end()));
     Config config;
     std::string key, value;
-    unsigned version = 0;
     uint64_t block_size = 0;
-    // The fixed header makes accidental format/geometry changes fail closed.
-    if (!(input >> key >> version) || key != "genblock" || version != 1 ||
-        !(input >> key >> value) || key != "generator" || value != "splitmix64-v1" ||
-        !(input >> key >> block_size) || key != "block_size" || block_size > 4096 ||
+    if (!(input >> key >> config.format_version) || key != "genblock" ||
+        (config.format_version != 1 && config.format_version != 2) ||
+        !(input >> key >> value) || key != "generator" || value != "splitmix64-v1")
+        throw std::runtime_error("invalid config header");
+    if (config.format_version == 2) {
+        if (!(input >> key >> config.volume_id) || key != "volume_id" ||
+            !valid_volume_id(config.volume_id))
+            throw std::runtime_error("missing or invalid volume UUID");
+        config.volume_directory = path.parent_path();
+    }
+    if (!(input >> key >> block_size) || key != "block_size" || block_size > 4096 ||
         !(input >> key >> config.block_count) || key != "block_count" ||
         !(input >> key >> config.seed) || key != "seed")
         throw std::runtime_error("invalid config header");
@@ -130,11 +151,26 @@ Config read_config(int fd) {
             throw std::runtime_error("invalid dictionary record");
         config.dictionaries.push_back({value, blocks});
     }
-    if (!config.data_path.is_absolute() || !config.map_path.is_absolute() ||
-        config.dictionaries.size() > max_dictionaries)
-        throw std::runtime_error("invalid config paths or dictionary count");
-    for (const auto& source : config.dictionaries)
-        if (!source.path.is_absolute()) throw std::runtime_error("dictionary paths must be absolute");
+    if (config.dictionaries.size() > max_dictionaries)
+        throw std::runtime_error("invalid dictionary count");
+    if (config.format_version == 1) {
+        if (!config.data_path.is_absolute() || !config.map_path.is_absolute())
+            throw std::runtime_error("legacy data and map paths must be absolute");
+        for (const auto& source : config.dictionaries)
+            if (!source.path.is_absolute()) throw std::runtime_error("dictionary paths must be absolute");
+    } else {
+        if (config.data_path != "data" || config.map_path != "map")
+            throw std::runtime_error("directory volumes require relative data and map names");
+        confined_path(config.volume_directory, config.data_path);
+        confined_path(config.volume_directory, config.map_path);
+        config.data_path = config.volume_directory / config.data_path;
+        config.map_path = config.volume_directory / config.map_path;
+        for (auto& source : config.dictionaries) {
+            if (source.path.is_absolute())
+                throw std::runtime_error("directory dictionary paths must be relative");
+            source.path = confined_path(config.volume_directory, source.path);
+        }
+    }
     return config;
 }
 
@@ -147,6 +183,12 @@ uint64_t mix64(uint64_t value) {
 
 } // namespace
 
+Config load_config(const std::filesystem::path& config_path) {
+    const auto file = config_file(config_path);
+    auto fd = open_file(file, O_RDONLY);
+    return read_config(fd.get(), file);
+}
+
 uint64_t parse_number(const std::string& text) {
     uint64_t result = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), result);
@@ -156,8 +198,8 @@ uint64_t parse_number(const std::string& text) {
 }
 
 RecipeReader::RecipeReader(const std::filesystem::path& config_path)
-    : config_fd_(open_file(config_path, O_RDONLY)) {
-    config_ = read_config(config_fd_.get());
+    : config_fd_(open_file(config_file(config_path), O_RDONLY)) {
+    config_ = read_config(config_fd_.get(), config_file(config_path));
     data_fd_ = open_file(config_.data_path, O_RDONLY);
     map_fd_ = open_file(config_.map_path, O_RDONLY);
     if (same_file(config_fd_.get(), data_fd_.get()) ||
@@ -194,7 +236,9 @@ bool RecipeReader::held_by(int pid) const {
 void Engine::create(const std::filesystem::path& config_path, uint64_t capacity,
                     uint32_t block_size, uint64_t seed,
                     const std::filesystem::path& data_path,
-                    const std::filesystem::path& map_path) {
+                    const std::filesystem::path& map_path,
+                    const std::string& volume_id,
+                    const VolumeCheckpoint& checkpoint) {
     if (block_size == 0) throw std::invalid_argument("block size is zero");
     validate_geometry(block_size, capacity / block_size);
     const auto conf = absolute_path(config_path);
@@ -202,6 +246,11 @@ void Engine::create(const std::filesystem::path& config_path, uint64_t capacity,
     const auto map = absolute_path(map_path);
     if (conf == data || conf == map || data == map)
         throw std::invalid_argument("config, data, and map must have distinct paths");
+    if (!volume_id.empty() &&
+        (!valid_volume_id(volume_id) || conf.filename() != "volume.conf" ||
+         data != conf.parent_path() / "data" || map != conf.parent_path() / "map"))
+        throw std::invalid_argument("invalid directory volume definition");
+    const auto step = [&](std::string_view name) { if (checkpoint) checkpoint(name); };
     Config config {block_size, capacity / block_size, seed, data, map, {}};
     bool made_conf = false, made_data = false, made_map = false;
     try {
@@ -210,25 +259,39 @@ void Engine::create(const std::filesystem::path& config_path, uint64_t capacity,
         auto cf = open_file(conf, O_RDWR | O_CREAT | O_EXCL);
         made_conf = true;
         lock_file(cf.get());
+        step("create.config-open");
         auto df = open_file(data, O_RDWR | O_CREAT | O_EXCL);
         made_data = true;
+        step("create.data-open");
         auto mf = open_file(map, O_RDWR | O_CREAT | O_EXCL);
         made_map = true;
-        if (::ftruncate(df.get(), static_cast<off_t>(config.capacity())) < 0 ||
-            ::ftruncate(mf.get(), static_cast<off_t>(config.block_count)) < 0)
+        step("create.map-open");
+        if (::ftruncate(df.get(), static_cast<off_t>(config.capacity())) < 0)
+            fail_errno("ftruncate sparse data (check host filesystem size limits)");
+        step("create.data-size");
+        if (::ftruncate(mf.get(), static_cast<off_t>(config.block_count)) < 0)
             fail_errno("ftruncate sparse files (check host filesystem size limits)");
+        step("create.map-size");
         sync_file(df.get());
+        step("create.data-sync");
         sync_file(mf.get());
+        step("create.map-sync");
         std::ostringstream text;
-        text << "genblock 1\ngenerator splitmix64-v1\nblock_size " << block_size
+        text << "genblock " << (volume_id.empty() ? 1 : 2) << "\ngenerator splitmix64-v1\n";
+        if (!volume_id.empty()) text << "volume_id " << volume_id << '\n';
+        text << "block_size " << block_size
              << "\nblock_count " << config.block_count << "\nseed " << seed
-             << "\ndata " << std::quoted(data.string()) << "\nmap "
-             << std::quoted(map.string()) << '\n';
+             << "\ndata " << std::quoted(volume_id.empty() ? data.string() : std::string("data"))
+             << "\nmap " << std::quoted(volume_id.empty() ? map.string() : std::string("map")) << '\n';
         write_text(cf.get(), text.str(), 0);
+        step("create.config-write");
         sync_file(cf.get());
-        sync_parent(data);
-        sync_parent(map);
-        sync_parent(conf);
+        step("create.config-sync");
+        if (volume_id.empty()) {
+            sync_parent(data);
+            sync_parent(map);
+            sync_parent(conf);
+        }
     } catch (...) {
         // Only names exclusively created by this invocation are ours to remove.
         if (made_map) ::unlink(map.c_str());
@@ -238,10 +301,25 @@ void Engine::create(const std::filesystem::path& config_path, uint64_t capacity,
     }
 }
 
-Engine::Engine(const std::filesystem::path& config_path)
-    : config_fd_(open_file(config_path, O_RDWR)) {
+Engine::Engine(const std::filesystem::path& config_path) {
+    const auto file = config_file(config_path);
+    config_fd_ = open_file(file, O_RDWR);
     lock_file(config_fd_.get());
-    config_ = read_config(config_fd_.get());
+    config_ = read_config(config_fd_.get(), file);
+    if (config_.format_version == 2) {
+        Fd directory(::open(file.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        if (directory.get() < 0 || ::flock(directory.get(), LOCK_SH | LOCK_NB) < 0)
+            fail_errno("volume directory is busy");
+        struct stat held {}, current {};
+        if (::fstat(directory.get(), &held) < 0 || ::stat(file.parent_path().c_str(), &current) < 0 ||
+            held.st_dev != current.st_dev || held.st_ino != current.st_ino)
+            throw std::runtime_error("config directory changed while opening");
+        Fd current_config(::openat(directory.get(), file.filename().c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+        if (current_config.get() < 0) fail_errno("open volume config");
+        if (!same_file(config_fd_.get(), current_config.get()))
+            throw std::runtime_error("config changed while locking volume directory");
+        volume_fd_ = std::move(directory);
+    }
     data_fd_ = open_file(config_.data_path, O_RDWR);
     map_fd_ = open_file(config_.map_path, O_RDWR);
     if (same_file(config_fd_.get(), data_fd_.get()) ||
@@ -404,10 +482,13 @@ void Engine::assign_dictionary(uint64_t first, uint64_t count, unsigned index) {
 unsigned Engine::add_dictionary(const std::filesystem::path& path) {
     if (dictionaries_.size() >= max_dictionaries)
         throw std::invalid_argument("all 248 dictionary indices are in use");
-    const auto absolute = absolute_path(path);
+    const auto absolute = config_.format_version == 2
+        ? confined_path(config_.volume_directory, absolute_path(path)) : absolute_path(path);
     auto dictionary = open_dictionary(absolute);
+    const auto saved = config_.format_version == 2
+        ? absolute.lexically_relative(config_.volume_directory) : absolute;
     std::ostringstream record;
-    record << "dictionary " << dictionary.block_count << ' ' << std::quoted(absolute.string()) << '\n';
+    record << "dictionary " << dictionary.block_count << ' ' << std::quoted(saved.string()) << '\n';
     const auto old_size = file_stat(config_fd_.get()).st_size;
     try {
         write_text(config_fd_.get(), record.str(), static_cast<uint64_t>(old_size));

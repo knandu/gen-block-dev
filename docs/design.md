@@ -1,4 +1,4 @@
-# Design and on-disk format (version 1)
+# Design and on-disk formats (versions 1 and 2)
 
 ## Goals and non-goals
 
@@ -33,11 +33,11 @@ usual 4 KiB Linux page size.
 
 Three files form a definition: a small text config and two primary mutable
 sparse files. Default names are `disk.conf`, `disk.conf.data`, `disk.conf.map`.
-Custom data/map paths are supported. The config saves normalized absolute
+In legacy version 1, custom data/map paths are supported. The config saves normalized absolute
 paths; reopen does not depend on the current directory. Moving a definition
 requires updating paths offline.
 
-Example config:
+Example version-1 config:
 
 ```text
 genblock 1
@@ -58,13 +58,99 @@ by its path. The version and generator identifier are checked; unknown header
 formats fail. Dictionary indices cannot be removed/reordered. Config files
 larger than 1 MiB are rejected.
 
-Creation uses `O_EXCL`, reserves/locks the config, creates files with mode 0600,
+Legacy creation uses `O_EXCL`, reserves/locks the config, creates files with mode 0600,
 and uses `ftruncate`: data length is `C * B`, map length is **exactly `C`**.
 There is no map initialization loop and no allocation proportional to capacity.
 Data and map are synchronized before finishing the config; parent directories
 are synchronized. A failed creation removes only names it exclusively created.
 A power loss during creation can leave an incomplete definition; there is no
 automatic recovery. Existing files are never truncated by `create`.
+
+### Version-2 volume directories
+
+`create DIRECTORY CAPACITY --directory` creates a private (0700) directory
+containing `volume.conf`, `data`, and `map`. Its ordered header is:
+
+```text
+genblock 2
+generator splitmix64-v1
+volume_id b4466885-5a14-5f80-baad-181bdaea2b43
+block_size 4096
+block_count 65536
+seed 42
+data "data"
+map "map"
+dictionary 3 "dictionaries/corpus.bin"
+```
+
+The dictionary record is optional. The UUID is required; `--id` supplies one or
+the creator draws a random v4 UUID using `getrandom`. UUID syntax is validated,
+but caller-supplied versions are unrestricted. UUID identity does not affect
+generated content. `--seed` retains its existing default/override behavior.
+No header/trailer is added to data or map; their exact lengths are unchanged.
+
+The old parser accepted only version 1, fixed header order, dictionary records
+afterward, and absolute paths. Adding an optional identity record would not be
+readable by old binaries. Version 2 therefore makes incompatibility explicit.
+New readers still accept unchanged version-1 files, and the original create
+syntax still emits version 1; there is no automatic conversion.
+
+Version-2 data/map names are fixed relative references. All relative paths are
+resolved against the config directory, never the process working directory.
+Dictionary registration uses the supplied path's normal working-directory
+semantics, then saves an in-volume relative reference. Paths resolving outside
+the volume, including symlink escapes, are rejected: a v0.2 limitation.
+Dictionary files are not copied automatically and must remain immutable.
+An offline directory move preserves all states and identity.
+
+### Directory publication, deletion, and sweep
+
+The containing root must already exist. Lifecycle directory names are
+`<name>.tmp-<UUID>` and `<name>.deleting-<UUID>`; final names cannot contain
+either reserved marker. Only use these names inside a dedicated managed root.
+An empty owner-private directory bearing a valid reserved name is recognizable
+as an interrupted operation; there is no separate ownership-marker file.
+
+Create takes an exclusive advisory root-directory lock, checks the destination,
+creates/locks the staging directory, then releases the root lock while building.
+It creates config/data/map exclusively with mode 0600, sizes data/map,
+`fdatasync`s data and map, writes and `fdatasync`s the config, then `fsync`s the
+staging directory. Under the exclusive root lock, it publishes with Linux
+`renameat2(RENAME_NOREPLACE)` and `fsync`s the parent before returning. There is
+no replacing-rename fallback. Every existing destination, even an empty
+directory or a matching UUID, fails untouched. A same-ID interrupted staging
+directory must be swept before retrying creation.
+
+Delete takes the exclusive root lock and a nonblocking exclusive volume lock,
+validates the definition and owned layout, and locks its files. It renames to
+the sibling tombstone without replacement, `fsync`s the parent, then releases
+the root lock. It removes non-config files and deepest-first dictionary
+directories, synchronizing directories while retaining the dictionary manifest.
+After synchronizing those removals, it unlinks the config, `fsync`s the volume,
+removes the empty tombstone, and `fsync`s the parent again.
+
+Sweep holds a shared root-directory lock and visits only direct children. It
+requires exact reserved UUID naming, real owner-private directories (current
+user or root), a recognized layout, and nonblocking exclusive directory/file
+locks. A busy entry is reported as "in progress" and retained. Unknown names,
+symlinks, special files, unexpected contents, mismatched identities and corrupt
+completed configs are retained. Staging permits missing files and a prefix of
+the initial config; tombstones permit partial removal of registered contents.
+Deletion never follows symlinks or recursively removes unknown files.
+
+Version-2 Engine instances hold a shared volume-directory lock throughout their
+lifetime in addition to the existing exclusive file locks. This prevents
+delete/sweep from removing a live backend. Locks are advisory, not protection
+against manual edits or unrelated programs. RecipeReader remains an unlocked,
+read-only view requiring caller-managed quiescence. Move volumes only offline.
+
+Before publication, only staging is visible; afterward the final definition is
+complete. Delete hides the final name before removing contents. Failed calls
+can leave a complete final volume or recognizable lifecycle debris: inspect
+and sweep before retrying. These namespace guarantees assume a local Linux
+filesystem honoring sync and rename semantics. They do not make block writes
+transactional, add ublk recovery, or guarantee power-failure behavior on
+untested storage.
 
 Dictionary registration appends a record and synchronizes the config. A partial
 append is rolled back when possible on a runtime error; a crash can tear it.
@@ -115,9 +201,10 @@ for each 8-byte word in block:
 ```
 
 All arithmetic is unsigned modulo 2^64. Every block starts independently;
-generating `N` never requires generating `N-1`. The saved 64-bit seed is the
-device identity. Default creation draws it from `std::random_device`; supplying
-`--seed` deliberately makes identities reproducible. Identical seed and geometry
+generating `N` never requires generating `N-1`. The saved 64-bit seed determines
+generated contents, independently of the version-2 UUID. Default creation draws
+it from `std::random_device`; supplying `--seed` deliberately makes those
+contents reproducible. Identical seed and geometry
 produce identical devices. Explicit little-endian output is architecture stable.
 The format/version must change if generation changes.
 
@@ -147,7 +234,7 @@ the same flush before acknowledging the request. Linux issues preflush through
 the advertised FLUSH operation. Offline CLI write/assignment operations flush
 before returning; orderly backend shutdown also flushes.
 
-No journaling, checksums, atomic multi-file commits, or crash recovery are
+No journaling, checksums, transactional block/map commits, or data-write crash recovery are
 claimed. Unflushed operations can be lost/reordered; map bytes can point to
 incomplete data; range updates can be partial; dictionary appends can tear.
 Concurrent operations must not run across flush; the adapter's one worker
@@ -199,7 +286,9 @@ across arbitrarily long assigned ranges. Reopening uses saved `K`; growth does
 not alter addressing. A file shorter than registered geometry fails on reopen,
 and a live truncation produces a short-read error. Content changes are not
 detected: dictionaries must remain immutable for logical content stability.
-They are external operator-owned files, not copied or locked snapshots.
+In version 1 they are external operator-owned files. Version 2 confines them
+inside the volume, and deleting the volume removes registered dictionary files.
+Neither mode creates copied or locked snapshots.
 
 Assignment publishes the dictionary map byte, then reclaims stale backing
 storage. Ordinary writes subsequently replace dictionary state with WRITTEN.
@@ -249,6 +338,22 @@ Physical allocation observations are informative except the untouched sparse
 file test: hole-punch effectiveness is not a fundamental correctness condition.
 A failed backing write is induced with `RLIMIT_FSIZE` to check publication order.
 There is a separate CLI lifecycle test and opt-in privileged integration test.
+
+Directory-mode tests cover a literal version-1 generator golden check, UUID and
+seed persistence, move/reopen with generated/written/zero/dictionary states,
+existing-name preservation, external dictionary rejection, and locked sweep.
+A test-only helper exits at 13 create and 11 delete persistence boundaries;
+sweep must preserve complete published volumes, clean interrupted operations,
+and retain unknown entries. This simulates process death, not loss of kernel
+caches or a power cut. The production CLI has no fault-injection switch.
+Privileged integration covers both formats, writes/flushes then stops/reopens
+with the current engine, exercises discard/write-zeroes and ext4 mount/file I/O,
+and deletes directory volumes after stopping. To exercise a separately built
+v0.1 creator/backend against the new reader/backend, run as root:
+
+```sh
+python3 tests/integration.py build/genblock --legacy-binary /path/to/v0.1/genblock
+```
 
 The initial WSL2 environment's kernel disabled `CONFIG_BLK_DEV_UBLK`, so it
 could not exercise kernel request transport or ext4 mount/teardown. Subsequent

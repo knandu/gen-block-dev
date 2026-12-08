@@ -1,6 +1,7 @@
 #pragma once
 
 #include "genblock/fd.hpp"
+#include "genblock/volume.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -28,8 +29,13 @@ struct Config {
     std::filesystem::path data_path;
     std::filesystem::path map_path;
     std::vector<DictionarySource> dictionaries;
+    unsigned format_version = 1;
+    std::string volume_id {};
+    std::filesystem::path volume_directory {};
     uint64_t capacity() const { return block_count * block_size; }
 };
+
+Config load_config(const std::filesystem::path& config_path);
 
 // Read-only observation while an exclusively claimed, unmounted device is
 // quiescent. This deliberately does not acquire the running Engine's locks.
@@ -53,7 +59,9 @@ public:
     static void create(const std::filesystem::path& config_path, uint64_t capacity,
                        uint32_t block_size, uint64_t seed,
                        const std::filesystem::path& data_path,
-                       const std::filesystem::path& map_path);
+                       const std::filesystem::path& map_path,
+                       const std::string& volume_id = {},
+                       const VolumeCheckpoint& checkpoint = {});
     explicit Engine(const std::filesystem::path& config_path);
     const Config& config() const { return config_; }
     uint8_t block_state(uint64_t block) const;
@@ -81,6 +89,7 @@ private:
     void punch_backing_hole(uint64_t first, uint64_t count);
     void punch_hole(int fd, uint64_t offset, uint64_t length);
 
+    Fd volume_fd_;
     Fd config_fd_;
     Config config_;
     Fd data_fd_;

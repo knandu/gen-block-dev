@@ -589,6 +589,61 @@ configuring. CMake handles libublksrv v1.9's omitted include/library flags.
 clearly. Missing libext2fs disables only the optional executable;
 `-DGENBLOCK_WITH_EXT2FS=OFF` explicitly omits it.
 
+### Self-contained volume directories (v0.2)
+
+The existing `create CONFIG ...` command still writes the v0.1-compatible
+`genblock 1` format with absolute paths. Opt into the new directory layout:
+
+```sh
+mkdir volumes
+./build/genblock create volumes/demo 268435456 --directory --seed 42 \
+    --id b4466885-5a14-5f80-baad-181bdaea2b43
+./build/genblock info volumes/demo
+mv volumes/demo volumes/renamed     # offline: stop the backend before moving
+./build/genblock info volumes/renamed
+./build/genblock delete volumes/renamed
+./build/genblock sweep volumes
+```
+
+Each directory contains `volume.conf`, `data`, and `map`. The `genblock 2` config
+stores a UUID plus relative paths, so an offline move preserves generated,
+written, zeroed and dictionary contents without editing the config. Commands
+accept either the directory or its `volume.conf`; v0.1 binaries cannot open
+version 2. There is no trailer or change to generator/seed semantics:
+`--seed` still overrides the random default and is persisted in the config.
+
+Omit `--id` for a random v4 UUID, or supply a UUID in
+`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` hexadecimal form (either case).
+Caller-supplied UUID versions are not restricted. The ID is independent of the
+seed; it lets a caller recognize a retried request, but does not make `create`
+silently succeed on an existing destination. Existing names are never replaced,
+even for the same ID. Inspect them before deciding how to retry.
+
+Creation synchronizes the files and a sibling `<name>.tmp-<UUID>` directory
+before publishing it with a no-replace rename and synchronizing the parent.
+Deletion requires an inactive volume, renames it to
+`<name>.deleting-<UUID>`, synchronizes the parent, then removes its contents.
+`sweep ROOT` removes recognized leftovers only after obtaining nonblocking
+locks; locked entries are reported as **in progress** and left alone. Unknown
+contents and symlinks are reported, not deleted. Use a dedicated managed root:
+the `.tmp-` and `.deleting-` namespaces are reserved, including empty
+owner-private lifecycle directories. Do not put unrelated files there or edit
+volumes concurrently outside these advisory locks.
+
+**v0.2 dictionary limitation:** dictionary paths must resolve inside the volume
+directory, including through symlinks. Registration does not copy an external
+file. Place immutable dictionary files inside the volume before registering
+them; their references are persisted relative to the config. Directory deletion
+also removes registered dictionary files, but refuses unexpected contents.
+Legacy absolute-path dictionaries retain their existing behavior.
+
+These are namespace/directory lifecycle guarantees, not transactional data
+writes or ublk user recovery. Tests terminate processes at 24 create/delete
+boundaries; they do not simulate storage-cache loss or establish power-failure
+qualification. See [the format and durability details](docs/design.md).
+The future CSI node plugin must also refuse operation when its backing
+filesystem is not mounted; Kubernetes integration is outside this change.
+
 ### End-to-end: zero file to generated file
 
 After building, run this single supported workflow on a ublk-enabled Linux host.
@@ -708,6 +763,7 @@ and evidence without decoding a framework.
 | Path | What to look for |
 |---|---|
 | [`src/engine.cpp`](src/engine.cpp), [`include/genblock/`](include/genblock/) | Recipes, generator, sparse storage, dictionary addressing and persistence |
+| [`src/volume.cpp`](src/volume.cpp) | Version-2 UUIDs, atomic directory publication/deletion, and locked sweep |
 | [`src/request.cpp`](src/request.cpp), [`src/ublk.cpp`](src/ublk.cpp) | Sector normalization and the Linux ublk data path |
 | [`src/main.cpp`](src/main.cpp) | Creation, inspection and offline block-management commands |
 | [`tools/preallocate-file.py`](tools/preallocate-file.py) | Small, non-bulk-writing preallocation wrapper |
