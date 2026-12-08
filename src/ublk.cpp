@@ -246,15 +246,37 @@ void start_ublk(Engine& engine) {
     if (queue_error < 0) check_result(queue_error, "ublk queue processing");
 }
 
-void stop_ublk(int device_id) {
+void stop_ublk(int device_id, int expected_pid) {
     auto control = control_device(device_id);
     check_result(ublksrv_ctrl_get_info(control.get()), "UBLK GET_INFO");
+    if (expected_pid != 0 && ublksrv_ctrl_get_dev_info(control.get())->ublksrv_pid != expected_pid)
+        throw std::runtime_error("refusing to stop a device owned by another process");
     std::unique_ptr<char, decltype(&std::free)> json(ublksrv_tgt_get_dev_data(control.get()), &std::free);
     ublksrv_tgt_base_json base {};
     if (!json || ublksrv_json_read_target_base_info(json.get(), &base) < 0 ||
         std::strcmp(base.name, target_name) != 0)
         throw std::runtime_error("refusing to stop a device without genblock runtime metadata");
     check_result(ublksrv_ctrl_stop_dev(control.get()), "UBLK STOP_DEV");
+}
+
+void cleanup_ublk(int device_id, int expected_pid) {
+    auto control = control_device(device_id);
+    const int result = ublksrv_ctrl_get_info(control.get());
+    if (result == -ENOENT || result == -ENODEV) return;
+    if (result < 0 && std::filesystem::is_directory("/sys/class/ublk-char") &&
+        !std::filesystem::exists("/sys/class/ublk-char/ublkc" + std::to_string(device_id)))
+        return;
+    check_result(result, "UBLK GET_INFO");
+    const auto* info = ublksrv_ctrl_get_dev_info(control.get());
+    if (expected_pid <= 0 || info->ublksrv_pid != expected_pid || info->state == UBLK_S_DEV_LIVE)
+        throw std::runtime_error("refusing to clean up a live or differently owned device");
+    std::unique_ptr<char, decltype(&std::free)> json(ublksrv_tgt_get_dev_data(control.get()), &std::free);
+    ublksrv_tgt_base_json base {};
+    if (!json || ublksrv_json_read_target_base_info(json.get(), &base) < 0 ||
+        std::strcmp(base.name, target_name) != 0)
+        throw std::runtime_error("refusing to clean up a device without genblock runtime metadata");
+    const int deleted = ublksrv_ctrl_del_dev(control.get());
+    if (deleted != -ENOENT && deleted != -ENODEV) check_result(deleted, "UBLK DEL_DEV");
 }
 
 std::optional<bool> attached_ublk(const RecipeReader& definition) {

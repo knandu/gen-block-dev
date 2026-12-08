@@ -23,7 +23,8 @@ constexpr std::string_view usage =
     "genblock read CONFIG BLOCK OUTPUT_FILE\n"
     "genblock write CONFIG BLOCK INPUT_FILE\n"
     "genblock start CONFIG                 (foreground; SIGINT/SIGTERM stops)\n"
-    "genblock stop DEVICE_ID               (unmount first)\n"
+    "genblock stop DEVICE_ID [--expected-pid PID] (unmount first)\n"
+    "genblock cleanup DEVICE_ID --expected-pid PID (inactive startup leftovers only)\n"
     "Numbers are unsigned decimal; capacity is rounded down to whole blocks.\n";
 
 unsigned small_number(const std::string& text) {
@@ -113,13 +114,25 @@ int main(int argc, char** argv) {
                       << "\n}\n";
             return 0;
         }
-        if (command == "stop") {
-            require_args(argc, 3);
+        if (command == "stop" || command == "cleanup") {
+            unsigned expected_pid = 0;
+            if (argc == 5 && std::string_view(argv[3]) == "--expected-pid") {
+                expected_pid = small_number(argv[4]);
+                if (expected_pid == 0 || expected_pid > static_cast<unsigned>(std::numeric_limits<int>::max()))
+                    throw std::invalid_argument("invalid expected PID");
+            } else {
+                require_args(argc, 3);
+            }
             const auto id = small_number(argv[2]);
+            if (command == "cleanup" && expected_pid == 0)
+                throw std::invalid_argument("cleanup requires --expected-pid");
             if (id > static_cast<unsigned>(std::numeric_limits<int>::max()))
                 throw std::invalid_argument("device ID too large");
 #ifdef GENBLOCK_WITH_UBLK
-            genblock::stop_ublk(static_cast<int>(id));
+            if (command == "cleanup")
+                genblock::cleanup_ublk(static_cast<int>(id), static_cast<int>(expected_pid));
+            else
+                genblock::stop_ublk(static_cast<int>(id), static_cast<int>(expected_pid));
 #else
             throw std::runtime_error("built without libublksrv support");
 #endif
