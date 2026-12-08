@@ -230,5 +230,9 @@ func (d *Driver) nodeVolume(ctx context.Context, id string) (Definition, error) 
 		}
 		return Definition{}, status.Error(codes.Internal, fmt.Sprint(err))
 	}
-	return d.inspect(ctx, id)
+	definition, err := d.inspect(ctx, id)
+	if err == nil && (definition.Format != 2 || definition.ID != id) {
+		return Definition{}, status.Error(codes.FailedPrecondition, "staged volume UUID/format mismatch")
+	}
+	return definition, err
 }

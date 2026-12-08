@@ -28,7 +28,8 @@ not a claim of runtime testing on every release.
 
 **Kubernetes experiment:** the [node-local block CSI driver](csi/README.md)
 exposes self-contained volumes as Block PVCs. See the [single-node k3s lab
-setup](docs/dev-cluster.md); plugin-restart recovery is deliberately not included.
+setup](docs/dev-cluster.md). New stages enable process/pod recovery, including
+an EIO-only server on recovery timeout; see the CSI recovery limits.
 
 <details>
 <summary>Names and terminology</summary>
@@ -525,7 +526,8 @@ substitute for a representative real-world corpus.
 
 Use Linux with `CONFIG_BLK_DEV_UBLK`, `/dev/ublk-control`, and permitted io_uring.
 Upstream ublk first shipped in Linux 6.0; this adapter uses that privileged
-baseline API, not later optional zero-copy, recovery or unprivileged features.
+baseline API by default, not later optional zero-copy or unprivileged features.
+Opt-in recovery additionally requires the kernel's user-recovery/reissue flags.
 See the [libublksrv compatibility audit](docs/kernel-and-discard-notes.md#kernel-floor).
 **Tested kernel:** `6.8.0-147-generic`, Ubuntu 24.04.5, separately from that
 source-derived minimum.
@@ -645,8 +647,8 @@ These are namespace/directory lifecycle guarantees, not transactional data
 writes or ublk user recovery. Tests terminate processes at 24 create/delete
 boundaries; they do not simulate storage-cache loss or establish power-failure
 qualification. See [the format and durability details](docs/design.md).
-The future CSI node plugin must also refuse operation when its backing
-filesystem is not mounted; Kubernetes integration is outside this change.
+The CSI node plugin separately checks the backing mount and implements the
+process/pod recovery lifecycle described in [its README](csi/README.md).
 
 ### Machine-readable inspection
 
@@ -838,6 +840,21 @@ for those references. Linux can return EOF for **subsequent** reads on a held
 descriptor after device removal; deletion is not an all-future-I/O error mode.
 After a successful orderly stop, normal volume deletion works again.
 
+To keep a verified device present but fail all pending and subsequent queued
+I/O, recover it with `--fail-io` instead:
+
+```sh
+sudo ./build/genblock recover --volume example-volume --fail-io
+```
+
+The replacement runs the same identity checks and queue/recovery handshake,
+then answers every operation with EIO without invoking the storage engine.
+Orderly stop still deletes the device. This is a userspace server mode, not the
+unsupported kernel FAIL_IO flag. Standalone operators must select `--fail-io`
+again after another server exit; CSI persists its terminal error in `.csi-state`
+and automatically keeps using fail mode until unstage. Recovery setup errors
+preserve the device rather than silently deleting it.
+
 **Limits:** Linux 6.8 has no `UBLK_F_USER_RECOVERY_FAIL_IO` fail-fast mode. Without
 a recovery server or explicit operator action, pending I/O can wait indefinitely.
 Recovery covers **process exit**, not reboot or power loss. Devices created
@@ -845,12 +862,14 @@ before this change (or without `--recoverable`) cannot be recovered. An intact
 runtime record is required: a crash before initial record publication can leave
 an allocation requiring operator inspection/cleanup; recovery never guesses its
 identity. Recovery timings come from a nested-virtualization environment, not
-performance claims. CSI does not enable or supervise this feature yet.
+performance claims. An additional early recovery-setup crash boundary can
+require operator action on the tested kernel; see the [CSI limits](csi/README.md#process-and-plugin-pod-recovery).
 
 The privileged `ublk_recovery` CTest uses a separate, non-installed adapter with
 post-apply/pre-ack failure gates. It verifies checksummed 4 KiB blocks, pending
 write/discard/write-zeroes replay, twenty crash/recover cycles, refusals and
-concurrent recovery, SIGTERM/detach, and pending-I/O errors on operator deletion.
+concurrent recovery, SIGTERM/detach, interrupted recovery setup, pending/later
+EIO in fail mode, and pending-I/O errors on operator deletion.
 The installed binary contains no failure gates.
 
 ## Reading the repository

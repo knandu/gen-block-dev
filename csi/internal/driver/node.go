@@ -24,6 +24,7 @@ type State struct {
 	Stage        string                               `json:"staging_target"`
 	Mode         csi.VolumeCapability_AccessMode_Mode `json:"access_mode"`
 	Publications map[string]publication               `json:"publications"`
+	Error        string                               `json:"recovery_error,omitempty"`
 }
 
 func (d *Driver) statePath(id string) string { return filepath.Join(d.stateRoot(), id+".json") }
@@ -114,6 +115,9 @@ func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequ
 		return nil, err
 	}
 	if state != nil {
+		if state.Error != "" {
+			return nil, status.Error(codes.FailedPrecondition, state.Error)
+		}
 		if state.Stage != r.StagingTargetPath || state.Mode != r.VolumeCapability.AccessMode.Mode {
 			return nil, status.Error(codes.AlreadyExists, "volume already staged with incompatible arguments")
 		}
@@ -122,7 +126,7 @@ func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequ
 				return &csi.NodeStageVolumeResponse{}, nil
 			}
 		}
-		return nil, status.Error(codes.FailedPrecondition, "staged backend unavailable after plugin restart; unpublish and unstage before retry")
+		return nil, status.Error(codes.Unavailable, "staged backend recovery pending")
 	}
 	if err := d.Check(); err != nil {
 		return nil, err
@@ -186,11 +190,14 @@ func (d *Driver) NodePublishVolume(ctx context.Context, r *csi.NodePublishVolume
 	if state == nil || state.Stage != r.StagingTargetPath {
 		return nil, status.Error(codes.FailedPrecondition, "volume is not staged at requested path")
 	}
+	if state.Error != "" {
+		return nil, status.Error(codes.FailedPrecondition, state.Error)
+	}
 	if state.Mode != r.VolumeCapability.AccessMode.Mode {
 		return nil, status.Error(codes.AlreadyExists, "staged capability conflicts")
 	}
 	if process := d.process(r.VolumeId); process == nil || !process.Alive() {
-		return nil, status.Error(codes.FailedPrecondition, "backend unavailable; no automatic recovery")
+		return nil, status.Error(codes.Unavailable, "backend recovery pending")
 	}
 	if device, err := d.mounts.Device(state.Device); err != nil || device != state.DeviceID {
 		return nil, status.Error(codes.FailedPrecondition, "staged device is no longer available")
@@ -310,19 +317,16 @@ func (d *Driver) NodeUnstageVolume(ctx context.Context, r *csi.NodeUnstageVolume
 	if len(state.Publications) != 0 {
 		return nil, status.Error(codes.FailedPrecondition, "volume remains published")
 	}
-	if process := d.process(r.VolumeId); process != nil {
+	if process := d.process(r.VolumeId); process != nil && process.Alive() {
 		if err := process.Stop(ctx); err != nil {
 			return nil, status.Error(codes.Internal, "orderly stop failed: "+err.Error())
 		}
 		d.setProcess(r.VolumeId, nil)
 	} else {
-		definition, err := d.inspect(ctx, r.VolumeId)
-		if err != nil {
-			return nil, err
+		if err := d.stopWaiting(ctx, r.VolumeId); err != nil {
+			return nil, status.Error(codes.FailedPrecondition, "cannot stop waiting backend: "+err.Error())
 		}
-		if definition.Attached == nil || *definition.Attached {
-			return nil, status.Error(codes.FailedPrecondition, "backend ownership unknown after restart")
-		}
+		d.setProcess(r.VolumeId, nil)
 	}
 	if err := os.Remove(d.statePath(r.VolumeId)); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())

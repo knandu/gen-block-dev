@@ -16,7 +16,13 @@ import (
 func main() {
 	device := flag.String("device", "/dev/genblock", "disposable test block device")
 	hold := flag.Bool("hold", false, "keep reading with the same open device descriptor")
+	recovery := flag.Bool("recovery-workload", false, "checksummed write/verify workload with loopback test control")
+	control := flag.String("workload-command", "", "send status, verify, expect-eio or pending-read to the workload")
 	flag.Parse()
+	if *control != "" {
+		workloadCommand(*control)
+		return
+	}
 	fd, err := syscall.Open(*device, syscall.O_RDWR|syscall.O_DIRECT, 0)
 	if err != nil {
 		log.Fatal(err)
@@ -25,6 +31,10 @@ func main() {
 	var size uint64
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), 0x80081272, uintptr(unsafe.Pointer(&size))); errno != 0 {
 		log.Fatal(errno)
+	}
+	if *recovery {
+		recoveryWorkload(fd, size)
+		return
 	}
 	if size != 4<<50 {
 		log.Fatalf("expected 4 PiB, got %d bytes", size)

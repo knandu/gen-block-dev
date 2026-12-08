@@ -7,7 +7,7 @@ and inspect changes. It is a lab driver, not production storage.
 One binary implements identity, controller and node services. Each node runs
 its own provisioner; `WaitForFirstConsumer` selects local topology. Volumes
 cannot move to another node. Block PVCs only: no filesystems, snapshots, clones,
-expansion, capacity reservations, or ublk user recovery.
+expansion or capacity reservations.
 
 Supported CSI modes are SINGLE_NODE_WRITER, SINGLE_NODE_SINGLE_WRITER and
 SINGLE_NODE_MULTI_WRITER (never multi-node). The latter capability lets the
@@ -83,34 +83,63 @@ five minutes for a late mount before Kubernetes restarts the container.
 It never mounts, formats or repairs backing storage. Provision it separately;
 `nofail` in fstab is not permission to write onto the OS filesystem.
 
-### Deliberately unsupported restart recovery
+### Process and plugin-pod recovery
 
-Backends remain in the plugin container's cgroup and die when it restarts.
-Persisted state is not adopted and an already-staged retry fails clearly until
-the workload is unpublished/unstaged. Never use a saved PID to signal a process.
-Existing consumer descriptors can become unusable even while the pod is Running.
-This PR observes that seam; it does not transparently restart devices.
+Every newly staged backend starts with `--recoverable --detach-on-signal`.
+Plugin shutdown detaches its children without deleting devices; an abrupt
+process/pod exit also leaves them waiting. Startup reconciles every staged
+`.csi-state` record, and a supervisor recovers unexpected backend exits while
+the plugin runs. Reconciliation is independent per volume and does not block the
+CSI listener. Concurrent lifecycle RPCs return ABORTED; unavailable backends
+return UNAVAILABLE while waiting for reconciliation.
 
-On the tested kernel, restarting the plugin removed the ublk device and backend.
-The holding pod stayed Running, but its direct reads returned **zero bytes with
-no syscall error**, not successful full-block reads. Applications must check
-short I/O, not merely errno. Normal pod/PVC deletion still cleaned up the volume.
-The abrupt restart can also leave an inactive `ublkcN` kernel control allocation
-after `ublkbN` disappears. The seam script now inventories both, reporting this
-leak rather than treating an empty `/sys/block` listing as complete cleanup.
-It does not delete allocations without proven ownership; this is not recovery.
+Recovery uses `genblock recover --volume DIR`, taking the engine lock and
+verifying UUID, boot/device incarnation, recorded server PID, flags and all
+device parameters. The recovered path/device number must also match CSI state.
+The driver never signals an inherited PID or replaces an unknown/reused device.
+Verification failures persist a per-volume error; NodeStage/NodePublish fail
+clearly rather than starting a fresh device.
 
-Direct SIGTERM to the backend also exposed a separate orderly-exit hang in this
-kernel/libublksrv environment. The plugin uses the existing stop command instead,
-with the added expected-PID guard; recovery is not enabled.
+`--recovery-timeout=60s` bounds normal recovery attempts from their launch in a
+running plugin (startup reconciliation or supervision). To configure it, add
+the flag to the plugin's DaemonSet args. On expiry the driver persists an error
+and launches `genblock recover --volume DIR --fail-io --detach-on-signal`.
+This completes the same identity-checked recovery but **every queued operation
+returns EIO**, including pending and later reads/writes on existing descriptors.
+The device and its capacity stay present: deleting it here would allow later
+held-descriptor reads to return successful EOF. Fail mode is sticky across
+further plugin restarts and ends only at unstage; NodeStage/NodePublish keep
+returning FAILED_PRECONDITION. NodeUnstage still orderly stops/deletes the owned
+server after all publications are removed.
+
+Limits:
+
+- This kernel has no fail-fast-without-a-server mode. If no plugin is running,
+  I/O can wait indefinitely. The configured timeout bounds normal recovery
+  attempts, not the time for a missing plugin to return or for an EIO server to
+  attach. EIO attachment itself is retried and uses the same identity checks.
+- Corrupt/foreign identity records are never bypassed to attach even an EIO
+  server; operator repair may be needed while I/O remains waiting.
+- An extra fault injection on the tested kernel found that exiting after
+  START_RECOVERY but before queue setup can leave a QUIESCED device for which
+  another START_RECOVERY returns EINVAL. Recovery errors preserve that device
+  rather than deleting it, but the plugin cannot attach even an EIO server in
+  this state. Operator action is required; the timeout is not a kernel-level
+  guarantee against every interrupted recovery-setup failure.
+- Recovery covers process and pod restarts, **not node reboot or power loss**.
+  Devices originally created without recovery cannot be adopted.
+- REISSUE can replay an operation already applied before its reply. It does not
+  provide atomic writes, application crash consistency or multi-writer ordering.
+- Timings from nested virtualization are relative, not performance claims.
 
 ### Startup failure cleanup and remaining leak boundary
 
-A cancelled/timed-out start collects a late or unterminated device announcement,
-stops its owned backend, waits for exit (killing only that child if necessary),
-then calls `genblock cleanup DEVICE_ID --expected-pid PID`. Cleanup is idempotent
-for an absent device, and refuses live devices, another server PID, or
-non-genblock metadata.
+A cancelled/timed-out start drains an explicitly owned stdout pipe even after
+the child exits, so `Cmd.Wait` cannot discard delayed output. It detaches the
+child, waits for exit, and stops its own verified runtime record or uses
+`genblock cleanup DEVICE_ID --expected-pid PID` for a partial allocation.
+A failed second start never removes another server's runtime allocation.
+Cancelled recovery only detaches: it never deletes a previously staged device.
 
 **Known leak:** ADD_DEV can succeed before the current CLI announces any ID or
 records a server PID. If the process dies in that window, this driver cannot
@@ -159,6 +188,7 @@ sudo env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" \
 
 Ordinary Go runs skip that root-only test. It is run separately in the lab
 against real ublk devices with delayed announcements, including forced exit.
+Run it with `-test.count=10` to repeat both delays ten times.
 
 The stdlib-only OCI builder packages the local binary and `ldd`-resolved runtime
 libraries, including private libublksrv. Run it only on trusted local binaries.
@@ -202,6 +232,26 @@ sudo python3 csi/tests/e2e.py --access-mode ReadWriteOnce
 sudo python3 csi/tests/e2e.py --seam
 sudo python3 csi/tests/backing_mount.py --run
 ```
+
+The full recovery test uses a test-image-only proxy to block normal recovery
+without weakening production identity checks. Build it and run on an idle
+single-node lab after importing the production plugin and blockcheck images:
+
+```sh
+cmake -S . -B build -DGENBLOCK_PRIVILEGED_TESTS=ON
+cmake --build build --target ublk_probe
+(cd csi && CGO_ENABLED=0 go build -o ../build/recovery-proxy ./tests/recovery-proxy)
+sudo env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" python3 csi/tests/recovery.py \
+  --driver build/genblock-csi --genblock build/genblock \
+  --proxy build/recovery-proxy --probe build/ublk_probe --logs /tmp/genblock-recovery-results
+```
+
+Its app keeps one O_DIRECT descriptor open, writes self-describing/checksummed
+4 KiB blocks, records successful writes and verifies all acknowledged blocks.
+It deletes the plugin pod twenty times, kills one backend, exercises kubelet
+stage/publish retries, then blocks recovery until a 3 s test limit expires.
+It checks pending and subsequent EIO, sticky fail mode and clean unstage.
+The test restores the original DaemonSet image/args and deletes its own namespace.
 
 The class is non-default; local-path stays default. The DaemonSet is privileged
 and mounts /dev, kubelet (Bidirectional propagation), backing storage, CSI sockets

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -58,16 +59,28 @@ func (b *fakeBackend) Run(_ context.Context, args ...string) ([]byte, error) {
 }
 func (b *fakeBackend) Start(context.Context, string) (Process, error) {
 	b.starts++
-	return &fakeProcess{alive: true}, nil
+	return &fakeProcess{}, nil
+}
+func (b *fakeBackend) Recover(context.Context, string, bool) (Process, error) {
+	return &fakeProcess{}, nil
 }
 
-type fakeProcess struct{ alive bool }
+type fakeProcess struct {
+	dead     atomic.Bool
+	stops    atomic.Int32
+	detaches atomic.Int32
+}
 
 func (*fakeProcess) Device() string               { return "/dev/fake" }
 func (*fakeProcess) PID() int                     { return 123 }
 func (*fakeProcess) StartTime() string            { return "456" }
-func (p *fakeProcess) Alive() bool                { return p.alive }
-func (p *fakeProcess) Stop(context.Context) error { p.alive = false; return nil }
+func (p *fakeProcess) Alive() bool                { return !p.dead.Load() }
+func (p *fakeProcess) Stop(context.Context) error { p.stops.Add(1); p.dead.Store(true); return nil }
+func (p *fakeProcess) Detach(context.Context) error {
+	p.detaches.Add(1)
+	p.dead.Store(true)
+	return nil
+}
 
 type fakeMount struct {
 	device   uint64
@@ -298,7 +311,7 @@ func TestStagePublishAndOrderlyTeardown(t *testing.T) {
 	}
 }
 
-func TestRestartDoesNotAdoptOrRestage(t *testing.T) {
+func TestStageWaitsForStartupReconciliation(t *testing.T) {
 	d, b, mounts := fixture(t)
 	ctx := context.Background()
 	created, err := d.CreateVolume(ctx, createRequest("restart"))
@@ -316,7 +329,7 @@ func TestRestartDoesNotAdoptOrRestage(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = restarted.NodeStageVolume(ctx, stage)
-	code(t, err, codes.FailedPrecondition)
+	code(t, err, codes.Unavailable)
 	if b.starts != 1 {
 		t.Fatal("restart seam must not be hidden by restaging")
 	}

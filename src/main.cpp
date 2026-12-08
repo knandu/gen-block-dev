@@ -23,7 +23,7 @@ constexpr std::string_view usage =
     "genblock read CONFIG BLOCK OUTPUT_FILE\n"
     "genblock write CONFIG BLOCK INPUT_FILE\n"
     "genblock start CONFIG [--recoverable] [--detach-on-signal]\n"
-    "genblock recover --volume DIRECTORY [--detach-on-signal]\n"
+    "genblock recover --volume DIRECTORY [--detach-on-signal] [--fail-io]\n"
     "genblock stop --volume DIRECTORY      (delete a waiting recoverable device)\n"
     "genblock stop DEVICE_ID [--expected-pid PID] (unmount first)\n"
     "genblock cleanup DEVICE_ID --expected-pid PID (inactive startup leftovers only)\n"
@@ -117,12 +117,18 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (command == "recover" || (command == "stop" && std::string_view(argv[2]) == "--volume")) {
-            if ((argc != 4 && argc != 5) || std::string_view(argv[2]) != "--volume" ||
-                (argc == 5 && (command != "recover" || std::string_view(argv[4]) != "--detach-on-signal")))
-                throw std::invalid_argument("use recover --volume DIR [--detach-on-signal] or stop --volume DIR");
+            if (argc < 4 || std::string_view(argv[2]) != "--volume")
+                throw std::invalid_argument("use recover --volume DIR [--detach-on-signal] [--fail-io] or stop --volume DIR");
+            bool detach = false, fail_io = false;
+            for (int i = 4; i < argc; ++i) {
+                const std::string_view option = argv[i];
+                if (command == "recover" && option == "--detach-on-signal" && !detach) detach = true;
+                else if (command == "recover" && option == "--fail-io" && !fail_io) fail_io = true;
+                else throw std::invalid_argument("invalid recovery option");
+            }
             genblock::Engine engine(argv[3]);
 #ifdef GENBLOCK_WITH_UBLK
-            if (command == "recover") genblock::recover_ublk(engine, argc == 5);
+            if (command == "recover") genblock::recover_ublk(engine, detach, fail_io);
             else genblock::stop_waiting_ublk(engine);
 #else
             throw std::runtime_error("built without libublksrv support");
