@@ -28,12 +28,14 @@ func restartWorkload(fd int, size uint64) {
 	}
 	read(0)
 	var count uint64
+	var previousTerms uint64
 	if string(buffer[:len(magic)]) == magic {
 		hash := sha256.Sum256(buffer[:4064])
 		if !bytes.Equal(hash[:], buffer[4064:]) {
 			log.Fatal("torn restart checkpoint")
 		}
 		count = binary.LittleEndian.Uint64(buffer[32:])
+		previousTerms = binary.LittleEndian.Uint64(buffer[40:])
 	}
 	if count >= size/4096 {
 		log.Fatal("invalid restart checkpoint count")
@@ -53,7 +55,8 @@ func restartWorkload(fd int, size uint64) {
 		log.Fatal(err)
 	}
 	bootVerified := count
-	log.Printf("PASS restart verified=%d boot_to_verified_io_seconds=%.3f", count, bootSeconds)
+	log.Printf("PASS restart verified=%d boot_to_verified_io_seconds=%.3f previous_ignored_sigterm=%d",
+		count, bootSeconds, previousTerms)
 	requests := make(chan chan map[string]any)
 	serve := http.NewServeMux()
 	serve.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +98,8 @@ func restartWorkload(fd int, size uint64) {
 				}
 			}
 			reply <- map[string]any{"Flushed": count, "BootVerified": bootVerified,
-				"BootToIOSeconds": bootSeconds, "Bad": 0}
+				"BootToIOSeconds": bootSeconds, "Bad": 0,
+				"PreviousIgnoredSIGTERM": previousTerms, "IgnoredSIGTERM": ignoredTerms.Load()}
 		default:
 		}
 		count++
@@ -108,6 +112,7 @@ func restartWorkload(fd int, size uint64) {
 		clear(buffer)
 		copy(buffer, magic)
 		binary.LittleEndian.PutUint64(buffer[32:], count)
+		binary.LittleEndian.PutUint64(buffer[40:], ignoredTerms.Load())
 		hash := sha256.Sum256(buffer[:4064])
 		copy(buffer[4064:], hash[:])
 		write(0)

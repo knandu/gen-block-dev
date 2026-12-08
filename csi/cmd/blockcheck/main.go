@@ -9,10 +9,13 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 )
+
+var ignoredTerms atomic.Uint64
 
 func main() {
 	device := flag.String("device", "/dev/genblock", "disposable test block device")
@@ -31,6 +34,7 @@ func main() {
 		signal.Notify(signals, syscall.SIGTERM)
 		go func() {
 			for range signals {
+				ignoredTerms.Add(1)
 				log.Print("ignoring SIGTERM; continuing checked writes until SIGKILL")
 			}
 		}()

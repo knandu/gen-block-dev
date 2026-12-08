@@ -86,20 +86,38 @@ the genblock StorageClass as default.
 ## Graceful node shutdown
 
 This setting is **required** for shutdown-safe staged recoverable devices.
-Create a k3s config drop-in (supported by the pinned version), preserving any
-existing kubelet arguments:
+Create a kubelet configuration drop-in in k3s's supported configuration
+directory, preserving other drop-ins and kubelet arguments:
 
 ```yaml
-# /etc/rancher/k3s/config.yaml.d/90-genblock-shutdown.yaml
-kubelet-arg+:
-  - "shutdown-grace-period=150s"
-  - "shutdown-grace-period-critical-pods=60s"
+# /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-genblock-shutdown.conf
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+shutdownGracePeriod: 150s
+shutdownGracePeriodCriticalPods: 60s
 ```
 
 Restart k3s while no disposable volumes are staged, then verify the effective
 `kubeletconfig` through the node's `/proxy/configz` API: the two fields must be
-`150s` and `60s`, not their disabled `0s` defaults. Also verify the kubelet's
+`2m30s` and `1m0s`, not their disabled `0s` defaults. Do not pass these as
+`--shutdown-grace-period` flags: the pinned kubelet requires configuration fields.
+Also verify the kubelet's
 logind shutdown inhibitor is active and its delay can cover 150 seconds.
+Some distributions ship an alphabetically later logind drop-in that overrides
+kubelet's generated `99-kubelet.conf` (for example an unattended-upgrades
+30-second limit). If needed, add an operator-managed later override:
+
+```ini
+# /etc/systemd/logind.conf.d/zz-genblock-shutdown.conf
+[Login]
+InhibitDelayMaxSec=150
+```
+
+Reload logind and restart k3s on the idle node. Verify
+`systemd-inhibit --list` contains kubelet's shutdown delay lock and
+`busctl --system get-property org.freedesktop.login1 /org/freedesktop/login1
+org.freedesktop.login1.Manager InhibitDelayMaxUSec` returns at least `150000000`.
+Nonzero kubelet settings alone are not proof that its shutdown manager started.
 The pinned kubelet enables GracefulNodeShutdown by default; a deployment that
 overrides feature gates must keep it enabled. The node needs working systemd
 and logind, and the plugin's host system-bus socket mount.

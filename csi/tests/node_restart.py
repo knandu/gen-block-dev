@@ -34,7 +34,7 @@ def save(args, state):
         os.fsync(file.fileno())
 
 
-def app(namespace, ignore_term=False):
+def app(namespace, ignore_term=False, wait_ready=True):
     arguments = ["--restart-workload"] + (["--ignore-sigterm"] if ignore_term else [])
     kubectl("apply", "-f", "-", value={
         "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "workload", "namespace": namespace},
@@ -47,7 +47,8 @@ def app(namespace, ignore_term=False):
                                  "volumeDevices": [{"name": "data", "devicePath": "/dev/genblock"}]}],
                  "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "block"}}]}}},
     })
-    kubectl("rollout", "status", "deployment/workload", "-n", namespace, "--timeout=180s")
+    if wait_ready:
+        kubectl("rollout", "status", "deployment/workload", "-n", namespace, "--timeout=180s")
 
 
 def remove_app(namespace):
@@ -110,8 +111,12 @@ def prepare(args):
         raise RuntimeError("requires empty volumes/state")
     original = json.loads(kubectl("get", "ds", "genblock-node", "-n", SYSTEM, "-o", "json"))
     spec = original["spec"]["template"]["spec"]
+    arguments = list(spec["containers"][0].get("args", []))
+    if not any(value.startswith("--host-system-bus=") for value in arguments):
+        arguments.append("--host-system-bus=/host/system_bus_socket")
     state = {"namespace": "genblock-reboot-" + uuid.uuid4().hex[:8],
-             "image": spec["containers"][0]["image"], "args": spec["containers"][0].get("args", []),
+             "image": spec["containers"][0]["image"], "args": arguments,
+             "restore_template": original["spec"]["template"],
              "selector": spec["nodeSelector"], "kernel": os.uname().release, "results": {}}
     save(args, state)
     image(args, IMAGE, args.genblock, "node-restart.oci.tar")
@@ -120,7 +125,20 @@ def prepare(args):
     build(archive, APP_IMAGE, {"/blockcheck": args.blockcheck}, "/blockcheck")
     command("k3s", "ctr", "images", "import", archive)
     kubectl("create", "namespace", state["namespace"])
-    patch(IMAGE, state["args"])
+    pending = kubectl("create", "--dry-run=client", "-f",
+                      pathlib.Path(__file__).resolve().parents[1] / "deploy/driver.yaml", "-o", "json")
+    items = []
+    while pending.strip():
+        pending = pending.lstrip()
+        item, end = json.JSONDecoder().raw_decode(pending)
+        items.append(item)
+        pending = pending[end:]
+    for item in items:
+        if item["kind"] == "DaemonSet":
+            container = item["spec"]["template"]["spec"]["containers"][0]
+            container["image"], container["args"] = IMAGE, state["args"]
+    kubectl("apply", "-f", "-", value={"apiVersion": "v1", "kind": "List", "items": items})
+    kubectl("rollout", "status", "ds/genblock-node", "-n", SYSTEM, "--timeout=180s")
     create_pvc(state["namespace"], "block")
     app(state["namespace"])
     checkpoint(args, state)
@@ -169,6 +187,8 @@ def verify(args, state, identity=False):
             assert current["device"] != state["old_device"], current
             assert json.loads(command(args.probe, device.removeprefix("/dev/ublkb"))) == foreign_info
         key = "identity_after_reboot" if identity else state.get("verify_key", "orderly_reboot")
+        if key == "ignoring_sigterm":
+            assert after["PreviousIgnoredSIGTERM"] >= 1, "consumer did not persist its ignored SIGTERM"
         state["results"][key] = after
         save(args, state)
         print("PASS", key, json.dumps(after), "device=" + current["device"], flush=True)
@@ -253,7 +273,7 @@ def backing(args, state):
         hold_selector = dict(state["selector"])
         kubectl("patch", "ds", "genblock-node", "-n", SYSTEM, "--type=json", "-p", json.dumps([
             {"op": "replace", "path": "/spec/template/spec/nodeSelector", "value": hold_selector}]))
-        app(namespace)
+        app(namespace, wait_ready=False)
         time.sleep(12)
         pod = plugin()
         text = kubectl("logs", pod["metadata"]["name"], "-n", SYSTEM, "-c", "plugin")
@@ -305,6 +325,7 @@ def stuck(args, state):
     info = json.loads(command(args.probe, current["device"].removeprefix("/dev/ublkb")))
     assert info["state"] == 2 and info["flags"] & 24 == 24
     print("confirmed exact owned operator-stop target", info, flush=True)
+    kubectl("scale", "deployment", "workload", "-n", namespace, "--replicas=0")
     command(args.genblock, "stop", "--volume", BACKING / "volumes" / current["volume_id"])
     remove_app(namespace)
     kubectl("patch", "ds", "genblock-node", "-n", SYSTEM, "--type=json", "-p", json.dumps([
@@ -316,7 +337,12 @@ def stuck(args, state):
 def cleanup(args, state):
     hold(state, False)
     kubectl("delete", "namespace", state["namespace"], "--wait=true", "--timeout=180s")
-    patch(state["image"], state["args"])
+    if "restore_template" in state:
+        kubectl("patch", "ds", "genblock-node", "-n", SYSTEM, "--type=json", "-p", json.dumps([
+            {"op": "replace", "path": "/spec/template", "value": state["restore_template"]}]))
+        kubectl("rollout", "status", "ds/genblock-node", "-n", SYSTEM, "--timeout=180s")
+    else:
+        patch(state["image"], state["args"])
     wait(lambda: not devices() and not processes() and not controls(), "test devices remain")
     assert not list((BACKING / "volumes").iterdir()) and not list((BACKING / ".csi-state").iterdir())
     for name in (IMAGE, FAULT_IMAGE, APP_IMAGE):

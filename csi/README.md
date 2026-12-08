@@ -314,6 +314,9 @@ sudo env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" python3 csi/tests/sanity.py \
 Run on an otherwise idle disposable lab. Sanity uses the real backing mount and
 ublk; inspect its logs/inventory before retrying a failed run. It does not erase
 leftover volumes automatically on failure.
+Stop any cluster plugin using the same backing/state directory before running
+the standalone driver, and restore it afterwards: two independent supervisors
+must not reconcile the same state concurrently.
 
 Deploy after the pinned sidecar pulls in the environment guide:
 
@@ -353,8 +356,15 @@ adapter. Supply `--context RESULTS/reboot.json --driver BUILD/genblock-csi
 --genblock BUILD/genblock --test-genblock BUILD/recovery_test_driver
 --blockcheck BUILD/blockcheck --probe BUILD/ublk_probe --client BUILD/restart-client`
 to each phase. Run `prepare`, perform an approved **orderly reboot**, then run
-`verify`. Run `identity-prepare`, reboot orderly again, then `identity-verify`
+`verify`. For the idle staged-device case, run `idle-prepare`, reboot, then
+`idle-verify`. For an application that continues writing after SIGTERM, run
+`ignore-prepare`, reboot, then `verify`; the durable checkpoint records that the
+previous process received the signal. The workload Deployment recreates the
+consumer after kubelet marks the old pod shut down.
+Run `identity-prepare`, reboot orderly again, then `identity-verify`
 (the plugin is held until an owned unrelated device occupies the old ID).
+This fixture preserves the actual stale records but unstages before reboot,
+so it does not depend on intentionally leaving an unserved device at shutdown.
 Finish with `backing`, `stuck`, and `cleanup`. The app's append-only, checksummed
 4 KiB workload flushes data before atomically sized checkpoint writes and another
 flush; after reboot it verifies every checkpointed block before continuing.
