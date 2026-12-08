@@ -31,6 +31,13 @@ exposes self-contained volumes as Block PVCs. See the [single-node k3s lab
 setup](docs/dev-cluster.md). New stages enable process/pod recovery, including
 an EIO-only server on recovery timeout; see the CSI recovery limits.
 
+## Known issue: orderly node reboot
+
+On nodes with staged recoverable volumes, an orderly reboot can hang because a
+device waiting for recovery blocks readers, as confirmed with LVM's shutdown scan.
+Before rebooting, delete the consuming pods and wait for their volumes to finish
+unstaging. A fix is in progress.
+
 <details>
 <summary>Names and terminology</summary>
 
