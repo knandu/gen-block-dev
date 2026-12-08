@@ -86,8 +86,9 @@ It never mounts, formats or repairs backing storage. Provision it separately;
 ### Process and plugin-pod recovery
 
 Every newly staged backend starts with `--recoverable --detach-on-signal`.
-Plugin shutdown detaches its children without deleting devices; an abrupt
-process/pod exit also leaves them waiting. Startup reconciles every staged
+An ordinary plugin restart detaches its children without deleting devices; an
+abrupt process/pod exit also leaves them waiting. Node shutdown instead drains
+and orderly stops the devices as described below. Startup reconciles every staged
 `.csi-state` record, and a supervisor recovers unexpected backend exits while
 the plugin runs. Reconciliation is independent per volume and does not block the
 CSI listener. Concurrent lifecycle RPCs return ABORTED; unavailable backends
@@ -143,6 +144,49 @@ Limits:
 - REISSUE can replay an operation already applied before its reply. It does not
   provide atomic writes, application crash consistency or multi-writer ordering.
 - Timings from nested virtualization are relative, not performance claims.
+
+### Graceful node shutdown
+
+**Required:** enable kubelet graceful node shutdown before relying on orderly
+reboots with staged recoverable volumes. The example uses
+`shutdownGracePeriod: 150s` and `shutdownGracePeriodCriticalPods: 60s`; see
+[the k3s configuration](../docs/dev-cluster.md#graceful-node-shutdown).
+This gives ordinary applications up to 90 seconds before critical pods.
+The DaemonSet has `priorityClassName: system-node-critical` and a 45-second
+termination grace period, fitting inside the final 60-second critical window.
+
+On SIGTERM the plugin queries the **host** system bus: logind's
+`PreparingForShutdown` and systemd's `SystemState`. Only a successful negative
+shutdown query with a running/degraded host selects restart detach. Shutdown,
+unavailable detection, or an ambiguous host state selects orderly stop.
+The socket is mounted from `/run/dbus/system_bus_socket`; a read-only socket
+mount does not itself restrict D-Bus methods. The plugin only queries properties.
+No host command or LVM configuration is changed by the plugin.
+
+During node shutdown it refuses new stages/publications, keeps the CSI listener
+and backends serving for up to five seconds so kubelet can unpublish/unstage,
+then orderly stops all remaining owned servers. It also stops identity-verified
+waiting allocations recorded in `.csi-state`, never guessed kernel IDs.
+Backend stops run concurrently within a 30-second budget, after at most two
+seconds for detection. A missing runtime after orderly stop is staged fresh
+under the volume lock on the next boot. Remaining CSI hints are reconciled then.
+
+Failing closed trades pod-restart availability for node-shutdown safety:
+if the host bus is unavailable during an ordinary pod restart, devices are
+deleted rather than detached. Applications still holding those devices can
+receive **I/O errors or successful EOF**, including short reads; they must close
+and reopen the device through a new stage/publication. Do not treat this as
+transparent recovery. **An abrupt plugin kill during node shutdown can still
+leave recoverable I/O waiting indefinitely and hang shutdown.** Kubelet's
+graceful ordering is required; priority alone is not sufficient. Hard power loss
+and multi-node operation remain out of scope.
+
+LVM filtering of `/dev/ublkb*` is recommended node hygiene, **not the shutdown
+fix**: other readers can also block on an unserved recoverable device.
+An operator can add a reject rule such as `"r|^/dev/ublkb[0-9]+$|"` to the
+appropriate LVM device filter, preserving existing rules and validating it for
+that node's LVM version/device-file configuration. This project never edits
+`lvm.conf` automatically.
 
 ### Interrupted recovery and operator action
 

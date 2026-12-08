@@ -34,19 +34,31 @@ def save(args, state):
         os.fsync(file.fileno())
 
 
-def app(namespace):
+def app(namespace, ignore_term=False):
+    arguments = ["--restart-workload"] + (["--ignore-sigterm"] if ignore_term else [])
     kubectl("apply", "-f", "-", value={
-        "apiVersion": "v1", "kind": "Pod", "metadata": {"name": "workload", "namespace": namespace},
-        "spec": {"restartPolicy": "Always", "terminationGracePeriodSeconds": 5,
+        "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "workload", "namespace": namespace},
+        "spec": {"replicas": 1, "strategy": {"type": "Recreate"},
+                 "selector": {"matchLabels": {"app": "restart-workload"}},
+                 "template": {"metadata": {"labels": {"app": "restart-workload"}},
+                 "spec": {"terminationGracePeriodSeconds": 5,
                  "containers": [{"name": "check", "image": APP_IMAGE, "imagePullPolicy": "Never",
-                                 "args": ["--restart-workload"],
+                                 "args": arguments,
                                  "volumeDevices": [{"name": "data", "devicePath": "/dev/genblock"}]}],
-                 "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "block"}}]},
+                 "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "block"}}]}}},
     })
+    kubectl("rollout", "status", "deployment/workload", "-n", namespace, "--timeout=180s")
+
+
+def remove_app(namespace):
+    kubectl("delete", "deployment", "workload", "-n", namespace, "--wait=true", "--timeout=120s")
+    wait(lambda: not json.loads(kubectl("get", "pods", "-n", namespace,
+                                      "-l", "app=restart-workload", "-o", "json"))["items"],
+         "consumer pods did not terminate")
 
 
 def status(namespace):
-    result = json.loads(kubectl("exec", "-n", namespace, "workload", "--", "/blockcheck",
+    result = json.loads(kubectl("exec", "-n", namespace, "deployment/workload", "--", "/blockcheck",
                                "--workload-command=verify"))
     assert result["Bad"] == 0, result
     return result
@@ -118,7 +130,7 @@ def checkpoint(args, state):
     before = ready(state["namespace"])
     path = state_path(state["namespace"])
     state.update({"boot": boot(), "before": before, "path": str(path),
-                  "old_device": json.loads(path.read_text())["device"]})
+                  "old_device": json.loads(path.read_text())["device"], "verify_key": "orderly_reboot"})
     save(args, state)
     print("READY orderly reboot while checksummed writes continue", before, flush=True)
 
@@ -147,6 +159,7 @@ def verify(args, state, identity=False):
             assert foreign_info["pid"] == foreign.pid and foreign_info["state"] == 1
             print("confirmed owned unrelated allocation at old ID", foreign_info, flush=True)
             hold(state, False)
+            app(namespace)
         after = ready(namespace)
         assert after["BootVerified"] >= state["before"]["Flushed"], (state["before"], after)
         current = json.loads(pathlib.Path(state["path"]).read_text())
@@ -155,7 +168,7 @@ def verify(args, state, identity=False):
         if identity:
             assert current["device"] != state["old_device"], current
             assert json.loads(command(args.probe, device.removeprefix("/dev/ublkb"))) == foreign_info
-        key = "identity_after_reboot" if identity else "orderly_reboot"
+        key = "identity_after_reboot" if identity else state.get("verify_key", "orderly_reboot")
         state["results"][key] = after
         save(args, state)
         print("PASS", key, json.dumps(after), "device=" + current["device"], flush=True)
@@ -171,15 +184,64 @@ def verify(args, state, identity=False):
 def identity_prepare(args, state):
     state.update({"boot": boot(), "before": ready(state["namespace"]),
                   "old_device": json.loads(pathlib.Path(state["path"]).read_text())["device"]})
-    save(args, state)
+    path = pathlib.Path(state["path"])
+    current = json.loads(path.read_text())
+    runtime = BACKING / "volumes" / current["volume_id"] / ".genblock-runtime"
+    saved_state, saved_runtime = path.read_bytes(), runtime.read_bytes()
+    remove_app(state["namespace"])
+    wait(lambda: not devices() and not processes() and not controls(), "identity fixture did not unstage")
     hold(state, True)
-    print("READY second orderly reboot; plugin held until old ID is occupied", state["before"], flush=True)
+    # Restore the actual old-boot records, not an allocation. This simulates
+    # stale crash state without stranding a recoverable device during reboot.
+    path.write_bytes(saved_state)
+    runtime.write_bytes(saved_runtime)
+    for file in (path, runtime):
+        with file.open("rb") as stream:
+            os.fsync(stream.fileno())
+    save(args, state)
+    print("READY identity reboot; saved records restored, zero kernel devices, plugin held",
+          state["before"], flush=True)
+
+
+def idle_prepare(args, state):
+    checkpoint(args, state)
+    current = json.loads(pathlib.Path(state["path"]).read_text())
+    state["idle_stage"] = current
+    remove_app(state["namespace"])
+    wait(lambda: not devices() and not processes() and not controls(), "idle fixture did not unstage")
+    command(args.client, "--id=" + current["volume_id"], "--stage=" + current["staging_target"],
+            "--access-mode=" + str(current["access_mode"]))
+    assert not json.loads(pathlib.Path(state["path"]).read_text())["publications"]
+    save(args, state)
+    print("READY idle staged volume, no app I/O", flush=True)
+
+
+def idle_verify(args, state):
+    assert boot() != state["boot"] and os.uname().release == state["kernel"]
+    current = state["idle_stage"]
+    command(args.client, "--id=" + current["volume_id"], "--stage=" + current["staging_target"],
+            "--operation=unstage")
+    wait(lambda: not devices() and not processes() and not controls(), "idle reboot did not unstage")
+    state["results"]["idle_reboot"] = "clean; orderly stopped and unstaged"
+    app(state["namespace"])
+    after = ready(state["namespace"])
+    assert after["BootVerified"] >= state["before"]["Flushed"]
+    save(args, state)
+    print("PASS idle reboot and preserved flushed blocks", after, flush=True)
+
+
+def ignore_prepare(args, state):
+    app(state["namespace"], True)
+    checkpoint(args, state)
+    state["verify_key"] = "ignoring_sigterm"
+    save(args, state)
+    print("READY consumer logs SIGTERM but keeps writing until kubelet SIGKILL", flush=True)
 
 
 def backing(args, state):
     namespace = state["namespace"]
     before = ready(namespace)
-    kubectl("delete", "pod", "workload", "-n", namespace, "--wait=true", "--timeout=120s")
+    remove_app(namespace)
     wait(lambda: not devices() and not processes() and not controls(), "workload did not unstage")
     hold(state, True)
     mount = json.loads(command("findmnt", "-J", "-M", BACKING))["filesystems"][0]
@@ -244,7 +306,7 @@ def stuck(args, state):
     assert info["state"] == 2 and info["flags"] & 24 == 24
     print("confirmed exact owned operator-stop target", info, flush=True)
     command(args.genblock, "stop", "--volume", BACKING / "volumes" / current["volume_id"])
-    kubectl("delete", "pod", "workload", "-n", namespace, "--wait=true", "--timeout=120s")
+    remove_app(namespace)
     kubectl("patch", "ds", "genblock-node", "-n", SYSTEM, "--type=json", "-p", json.dumps([
         {"op": "replace", "path": "/spec/template/spec/containers/0/env",
          "value": [item for item in env if item["name"] != "GENBLOCK_TEST_FAIL_RECOVERY"]}]))
@@ -268,7 +330,7 @@ def cleanup(args, state):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=["prepare", "checkpoint", "verify", "identity-prepare", "identity-verify",
-                                        "backing", "stuck", "cleanup"])
+                                        "idle-prepare", "idle-verify", "ignore-prepare", "backing", "stuck", "cleanup"])
     for name in ("context", "driver", "genblock", "test-genblock", "blockcheck", "probe", "client"):
         parser.add_argument("--" + name, type=pathlib.Path, required=True)
     args = parser.parse_args()
@@ -285,6 +347,7 @@ def main():
         verify(args, state, True)
     else:
         {"checkpoint": checkpoint, "identity-prepare": identity_prepare, "backing": backing,
+         "idle-prepare": idle_prepare, "idle-verify": idle_verify, "ignore-prepare": ignore_prepare,
          "stuck": stuck, "cleanup": cleanup}[args.phase](args, state)
 
 

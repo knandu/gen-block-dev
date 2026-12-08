@@ -77,16 +77,18 @@ spec:
       labels: {app: genblock-node}
     spec:
       serviceAccountName: genblock
+      priorityClassName: system-node-critical
       nodeSelector:
         kubernetes.io/os: linux
         kubernetes.io/arch: amd64
-      terminationGracePeriodSeconds: 30
+      terminationGracePeriodSeconds: 45
       containers:
         - name: plugin
           image: genblock-csi:dev
           imagePullPolicy: Never
           args:
             - --host-mountinfo=/host/mountinfo
+            - --host-system-bus=/host/system_bus_socket
           env:
             - name: NODE_NAME
               valueFrom:
@@ -103,6 +105,7 @@ spec:
               mountPath: /var/lib/genblock-backing
               mountPropagation: HostToContainer
             - {name: mountinfo, mountPath: /host/mountinfo, readOnly: true}
+            - {name: system-bus, mountPath: /host/system_bus_socket, readOnly: true}
           livenessProbe:
             httpGet: {path: /healthz, port: 9808}
             initialDelaySeconds: 10
@@ -169,3 +172,5 @@ spec:
           hostPath: {path: /var/lib/genblock-backing, type: Directory}
         - name: mountinfo
           hostPath: {path: /proc/1/mountinfo, type: File}
+        - name: system-bus
+          hostPath: {path: /run/dbus/system_bus_socket, type: Socket}

@@ -83,6 +83,45 @@ local-path-provisioner are available. Traefik and ServiceLB must be absent.
 The existing `local-path` StorageClass remains the default; do not annotate
 the genblock StorageClass as default.
 
+## Graceful node shutdown
+
+This setting is **required** for shutdown-safe staged recoverable devices.
+Create a k3s config drop-in (supported by the pinned version), preserving any
+existing kubelet arguments:
+
+```yaml
+# /etc/rancher/k3s/config.yaml.d/90-genblock-shutdown.yaml
+kubelet-arg+:
+  - "shutdown-grace-period=150s"
+  - "shutdown-grace-period-critical-pods=60s"
+```
+
+Restart k3s while no disposable volumes are staged, then verify the effective
+`kubeletconfig` through the node's `/proxy/configz` API: the two fields must be
+`150s` and `60s`, not their disabled `0s` defaults. Also verify the kubelet's
+logind shutdown inhibitor is active and its delay can cover 150 seconds.
+The pinned kubelet enables GracefulNodeShutdown by default; a deployment that
+overrides feature gates must keep it enabled. The node needs working systemd
+and logind, and the plugin's host system-bus socket mount.
+
+The total budget gives normal pods 90 seconds, followed by 60 seconds for
+critical pods. The node plugin's `system-node-critical` priority and 45-second
+pod grace place it in that final window. Its detection (at most two seconds),
+CSI drain (at most five), and concurrent backend stop budget (30) leave margin
+before kubelet kills the container. These are conservative development values,
+not universal storage/application shutdown guarantees.
+
+Use the consuming application's termination grace to finish and flush its
+writes. The plugin allows late unpublish/unstage briefly, then stops remaining
+devices rather than leaving them without a server. An app still holding a
+removed device can see errors or EOF. An abrupt plugin kill during shutdown can
+still hang the node; see [shutdown limits](../csi/README.md#graceful-node-shutdown).
+Hard power loss and multi-node are out of scope.
+
+Exclude `/dev/ublkb*` from LVM scanning where appropriate for the node, while
+preserving its existing filters. This is recommended hygiene, not a substitute
+for shutdown ordering, and neither deployment nor tests modify `lvm.conf`.
+
 ## Cache the pinned CSI sidecars
 
 ```sh

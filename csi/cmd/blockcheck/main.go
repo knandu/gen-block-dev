@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -18,11 +19,21 @@ func main() {
 	hold := flag.Bool("hold", false, "keep reading with the same open device descriptor")
 	recovery := flag.Bool("recovery-workload", false, "checksummed write/verify workload with loopback test control")
 	restart := flag.Bool("restart-workload", false, "flushed append-only workload with an on-device reboot checkpoint")
+	ignoreTerm := flag.Bool("ignore-sigterm", false, "test shutdown grace expiry while checked I/O continues")
 	control := flag.String("workload-command", "", "send status, verify, expect-eio or pending-read to the workload")
 	flag.Parse()
 	if *control != "" {
 		workloadCommand(*control)
 		return
+	}
+	if *ignoreTerm {
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, syscall.SIGTERM)
+		go func() {
+			for range signals {
+				log.Print("ignoring SIGTERM; continuing checked writes until SIGKILL")
+			}
+		}()
 	}
 	fd, err := syscall.Open(*device, syscall.O_RDWR|syscall.O_DIRECT, 0)
 	if err != nil {

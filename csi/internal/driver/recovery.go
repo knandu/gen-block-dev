@@ -209,6 +209,14 @@ func (d *Driver) adopt(state *State, process Process) error {
 }
 
 func (d *Driver) Shutdown(ctx context.Context) error {
+	return d.shutdown(ctx, false)
+}
+
+func (d *Driver) ShutdownNode(ctx context.Context) error {
+	return d.shutdown(ctx, true)
+}
+
+func (d *Driver) shutdown(ctx context.Context, nodeShutdown bool) error {
 	d.mu.Lock()
 	d.stopping = true
 	cancel, done := d.cancel, d.monitorDone
@@ -220,14 +228,54 @@ func (d *Driver) Shutdown(ctx context.Context) error {
 	d.recoveries.Wait()
 	d.active.Wait()
 	d.mu.Lock()
-	processes := make([]Process, 0, len(d.processes))
-	for _, process := range d.processes {
-		processes = append(processes, process)
+	processes := make(map[string]Process, len(d.processes))
+	for id, process := range d.processes {
+		processes[id] = process
 	}
 	d.mu.Unlock()
 	var result error
-	for _, process := range processes {
-		result = errors.Join(result, process.Detach(ctx))
+	if !nodeShutdown {
+		for _, process := range processes {
+			result = errors.Join(result, process.Detach(ctx))
+		}
+		return result
+	}
+	// Include failed/waiting volumes with no running child. Never enumerate
+	// kernel IDs: stop --volume applies the runtime identity checks.
+	if err := d.Check(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(d.stateRoot())
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		id := strings.TrimSuffix(entry.Name(), ".json")
+		if uuidPattern.MatchString(id) && entry.Name() == id+".json" {
+			if _, found := processes[id]; !found {
+				processes[id] = nil
+			}
+		}
+	}
+	results := make(chan error, len(processes))
+	for id, process := range processes {
+		go func() {
+			var err error
+			if process != nil && process.Alive() {
+				err = process.Stop(ctx)
+			} else {
+				err = d.stopWaiting(ctx, id)
+			}
+			if err != nil {
+				err = fmt.Errorf("shutdown volume %s: %w", id, err)
+			} else {
+				log.Printf("node shutdown orderly stopped volume %s", id)
+			}
+			results <- err
+		}()
+	}
+	for range processes {
+		result = errors.Join(result, <-results)
 	}
 	return result
 }

@@ -92,6 +92,9 @@ func validTarget(path string) bool {
 }
 
 func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequest) (*csi.NodeStageVolumeResponse, error) {
+	if err := d.acceptingStages(); err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
 	if err := required(r.VolumeId, "volume ID"); err != nil {
 		return nil, err
 	}
@@ -109,6 +112,9 @@ func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequ
 		return nil, err
 	}
 	defer unlock()
+	if err := d.acceptingStages(); err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
 	if err := d.Prepare(); err != nil {
 		return nil, err
 	}
@@ -170,6 +176,9 @@ func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequ
 }
 
 func (d *Driver) NodePublishVolume(ctx context.Context, r *csi.NodePublishVolumeRequest) (*csi.NodePublishVolumeResponse, error) {
+	if err := d.acceptingStages(); err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
 	if err := required(r.VolumeId, "volume ID"); err != nil {
 		return nil, err
 	}
@@ -189,6 +198,9 @@ func (d *Driver) NodePublishVolume(ctx context.Context, r *csi.NodePublishVolume
 		return nil, err
 	}
 	defer targetUnlock()
+	if err := d.acceptingStages(); err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
 	if err := d.Check(); err != nil {
 		return nil, err
 	}

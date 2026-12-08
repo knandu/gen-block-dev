@@ -81,6 +81,7 @@ type Driver struct {
 	operations  map[string]bool
 	processes   map[string]Process
 	stopping    bool
+	draining    bool
 	cancel      context.CancelFunc
 	monitorDone chan struct{}
 	recoveries  sync.WaitGroup
