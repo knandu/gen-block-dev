@@ -38,6 +38,23 @@ def inspect_tests(binary):
         assert result.pop("attached") in (False, None)
         assert result == expected, result
         assert inspect(volume) == inspect(volume / "volume.conf")
+        runtime = volume / ".genblock-runtime"
+        runtime.write_text("corrupt runtime\n")
+        for arguments, expected_error in (
+            (("recover", "--volume", str(volume)), "corrupt recovery runtime record"),
+            (("start", str(volume)), "recovery runtime record already exists"),
+        ):
+            refused = subprocess.run([binary, *arguments], capture_output=True, text=True)
+            assert refused.returncode != 0
+            assert expected_error in refused.stderr or "built without libublksrv" in refused.stderr, refused.stderr
+        assert runtime.read_text() == "corrupt runtime\n"
+        runtime.unlink()
+        runtime.symlink_to(root / "absent")
+        refused = subprocess.run([binary, "start", str(volume)], capture_output=True, text=True)
+        assert refused.returncode != 0
+        assert "runtime record already exists" in refused.stderr or "built without libublksrv" in refused.stderr
+        assert runtime.is_symlink()
+        runtime.unlink()
         for name in ("volume.conf", "data", "map"):
             (volume / name).chmod(0o400)
         # Inspection must not need Engine's write permissions or exclusive lock.
@@ -47,6 +64,10 @@ def inspect_tests(binary):
         legacy = root / "legacy"
         legacy.mkdir()
         create(legacy / "volume.conf", 1049000, "--block-size", 1024, "--seed", seed)
+        refused = subprocess.run([binary, "start", str(legacy), "--recoverable"],
+                                 capture_output=True, text=True)
+        assert refused.returncode != 0
+        assert "genblock 2 volume directory" in refused.stderr or "built without libublksrv" in refused.stderr
         old = inspect(legacy)
         assert old.pop("attached") in (False, None)
         assert old == dict(expected, format_version=1, volume_id=None,

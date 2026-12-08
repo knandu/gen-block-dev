@@ -22,7 +22,9 @@ constexpr std::string_view usage =
     "genblock assign CONFIG FIRST_BLOCK BLOCK_COUNT generated|zero|dictionary INDEX\n"
     "genblock read CONFIG BLOCK OUTPUT_FILE\n"
     "genblock write CONFIG BLOCK INPUT_FILE\n"
-    "genblock start CONFIG                 (foreground; SIGINT/SIGTERM stops)\n"
+    "genblock start CONFIG [--recoverable] [--detach-on-signal]\n"
+    "genblock recover --volume DIRECTORY [--detach-on-signal]\n"
+    "genblock stop --volume DIRECTORY      (delete a waiting recoverable device)\n"
     "genblock stop DEVICE_ID [--expected-pid PID] (unmount first)\n"
     "genblock cleanup DEVICE_ID --expected-pid PID (inactive startup leftovers only)\n"
     "Numbers are unsigned decimal; capacity is rounded down to whole blocks.\n";
@@ -114,6 +116,19 @@ int main(int argc, char** argv) {
                       << "\n}\n";
             return 0;
         }
+        if (command == "recover" || (command == "stop" && std::string_view(argv[2]) == "--volume")) {
+            if ((argc != 4 && argc != 5) || std::string_view(argv[2]) != "--volume" ||
+                (argc == 5 && (command != "recover" || std::string_view(argv[4]) != "--detach-on-signal")))
+                throw std::invalid_argument("use recover --volume DIR [--detach-on-signal] or stop --volume DIR");
+            genblock::Engine engine(argv[3]);
+#ifdef GENBLOCK_WITH_UBLK
+            if (command == "recover") genblock::recover_ublk(engine, argc == 5);
+            else genblock::stop_waiting_ublk(engine);
+#else
+            throw std::runtime_error("built without libublksrv support");
+#endif
+            return 0;
+        }
         if (command == "stop" || command == "cleanup") {
             unsigned expected_pid = 0;
             if (argc == 5 && std::string_view(argv[3]) == "--expected-pid") {
@@ -192,9 +207,16 @@ int main(int argc, char** argv) {
                 engine.flush();
             }
         } else if (command == "start") {
-            require_args(argc, 3);
+            bool recoverable = false, detach = false;
+            for (int i = 3; i < argc; ++i) {
+                if (std::string_view(argv[i]) == "--recoverable" && !recoverable) recoverable = true;
+                else if (std::string_view(argv[i]) == "--detach-on-signal" && !detach) detach = true;
+                else throw std::invalid_argument("unknown or repeated start option");
+            }
+            if (detach && !recoverable)
+                throw std::invalid_argument("--detach-on-signal requires --recoverable");
 #ifdef GENBLOCK_WITH_UBLK
-            genblock::start_ublk(engine);
+            genblock::start_ublk(engine, recoverable, detach);
 #else
             throw std::runtime_error("built without libublksrv support");
 #endif
