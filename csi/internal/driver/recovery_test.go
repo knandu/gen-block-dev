@@ -19,6 +19,7 @@ type recoveryBackend struct {
 	mu          sync.Mutex
 	calls       []bool
 	normalError string
+	replacement Process
 }
 
 func (b *recoveryBackend) Recover(_ context.Context, _ string, failIO bool) (Process, error) {
@@ -27,6 +28,9 @@ func (b *recoveryBackend) Recover(_ context.Context, _ string, failIO bool) (Pro
 	b.calls = append(b.calls, failIO)
 	if !failIO && b.normalError != "" {
 		return nil, errors.New(b.normalError)
+	}
+	if b.replacement != nil {
+		return b.replacement, nil
 	}
 	return &fakeProcess{}, nil
 }
@@ -163,4 +167,109 @@ func TestVerificationFailureIsPersisted(t *testing.T) {
 		_, err := d.NodeStageVolume(context.Background(), stage)
 		return status.Code(err) == codes.FailedPrecondition && strings.Contains(err.Error(), "UUID mismatch")
 	})
+}
+
+type relocatedProcess struct{ fakeProcess }
+
+func (*relocatedProcess) Device() string  { return "/dev/replacement" }
+func (*relocatedProcess) Recreated() bool { return true }
+
+type reusedPathProcess struct{ fakeProcess }
+
+func (*reusedPathProcess) Recreated() bool { return true }
+
+func TestStageReconcilesStaleStateAndPrunesOldPublications(t *testing.T) {
+	d, backend, stage := stagedFixture(t)
+	state, err := d.loadState(stage.VolumeId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Publications["/old-pod"] = publication{}
+	if err := d.saveState(state); err != nil {
+		t.Fatal(err)
+	}
+	d.process(stage.VolumeId).(*fakeProcess).dead.Store(true)
+	backend.replacement = &relocatedProcess{}
+	if _, err := d.NodeStageVolume(context.Background(), stage); err != nil {
+		t.Fatal(err)
+	}
+	state, err = d.loadState(stage.VolumeId)
+	if err != nil || state.Device != "/dev/replacement" || len(state.Publications) != 0 {
+		t.Fatal("stale device or publications retained", state, err)
+	}
+}
+
+func TestReconciliationRefusesReplacingPublishedDevice(t *testing.T) {
+	for _, replacement := range []Process{&relocatedProcess{}, &reusedPathProcess{}} {
+		t.Run(replacement.Device(), func(t *testing.T) {
+			d, _, stage := stagedFixture(t)
+			state, _ := d.loadState(stage.VolumeId)
+			state.Publications["/mounted"] = publication{}
+			d.mounts.(*fakeMounts).targets["/mounted"] = fakeMount{device: state.DeviceID}
+			if err := d.adopt(state, replacement); err == nil {
+				t.Fatal("replaced a device underneath a published descriptor")
+			}
+			if replacement.Alive() {
+				t.Fatal("refused replacement was not detached")
+			}
+		})
+	}
+}
+
+func TestStuckRecoveryConditionAndStageRefusal(t *testing.T) {
+	d, backend, stage := stagedFixture(t)
+	d.process(stage.VolumeId).(*fakeProcess).dead.Store(true)
+	backend.normalError = "stuck recovery: kernel refused START_RECOVERY (EINVAL)"
+	_, err := d.NodeStageVolume(context.Background(), stage)
+	code(t, err, codes.FailedPrecondition)
+	stats, err := d.NodeGetVolumeHealth(context.Background(), &csi.NodeGetVolumeHealthRequest{
+		VolumeId: stage.VolumeId, StagingTargetPath: stage.StagingTargetPath})
+	if err != nil || len(stats.GetVolumeHealth().GetHealthStatuses()) != 1 ||
+		stats.GetVolumeHealth().GetHealthStatuses()[0].GetReason() != "StuckRecovery" {
+		t.Fatal("missing abnormal volume condition", stats, err)
+	}
+	d.recoverVolume(context.Background(), mustState(t, d, stage.VolumeId))
+	backend.mu.Lock()
+	defer backend.mu.Unlock()
+	if len(backend.calls) != 1 {
+		t.Fatal("retried a kernel-stuck device or tried an EIO server", backend.calls)
+	}
+}
+
+func mustState(t *testing.T, d *Driver, id string) *State {
+	t.Helper()
+	state, err := d.loadState(id)
+	if err != nil || state == nil {
+		t.Fatal(state, err)
+	}
+	return state
+}
+
+func TestNoReconcileWhileBackingUnmounted(t *testing.T) {
+	d, backend, stage := stagedFixture(t)
+	d.process(stage.VolumeId).(*fakeProcess).dead.Store(true)
+	d.guard = func() error { return errors.New("exact host mount target absent") }
+	_, err := d.NodeStageVolume(context.Background(), stage)
+	code(t, err, codes.FailedPrecondition)
+	d.recoverVolume(context.Background(), mustState(t, d, stage.VolumeId))
+	if len(backend.calls) != 0 {
+		t.Fatal("started backend on underlying filesystem")
+	}
+	d.guard = func() error { return nil }
+	if _, err := d.NodeStageVolume(context.Background(), stage); err != nil {
+		t.Fatal("mount appearing did not allow staging", err)
+	}
+}
+
+func TestPreviousBootTerminalConditionIsReclassified(t *testing.T) {
+	d, _, stage := stagedFixture(t)
+	state := mustState(t, d, stage.VolumeId)
+	state.BootID = "00000000-0000-0000-0000-000000000001"
+	state.Error, state.Condition = "old kernel recovery refused", "StuckRecovery"
+	d.process(stage.VolumeId).(*fakeProcess).dead.Store(true)
+	d.recoverVolume(context.Background(), state)
+	current := mustState(t, d, stage.VolumeId)
+	if current.Error != "" || current.Condition != "" || current.BootID != d.bootID {
+		t.Fatal("old boot's terminal kernel condition retained", current)
+	}
 }

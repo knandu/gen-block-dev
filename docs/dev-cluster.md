@@ -22,6 +22,18 @@ Use the existing private libublksrv v1.9 installation when building genblock.
 Go's version above is the separately installed development toolchain, not the
 Go compiler version printed by the k3s binary.
 
+The host must load `ublk_drv` before the plugin starts, including after a reboot.
+On a dedicated development node, configure the existing module once:
+
+```sh
+sudo modprobe ublk_drv
+printf 'ublk_drv\n' | sudo tee /etc/modules-load.d/genblock.conf
+test -c /dev/ublk-control
+```
+
+The container does not install modules or repair host configuration. A missing
+control device is a recovery error, not evidence that a saved allocation is gone.
+
 ## Install Go
 
 On a fresh amd64 VM, with no existing `/usr/local/go`:

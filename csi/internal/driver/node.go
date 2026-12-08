@@ -25,6 +25,8 @@ type State struct {
 	Mode         csi.VolumeCapability_AccessMode_Mode `json:"access_mode"`
 	Publications map[string]publication               `json:"publications"`
 	Error        string                               `json:"recovery_error,omitempty"`
+	Condition    string                               `json:"recovery_condition,omitempty"`
+	BootID       string                               `json:"boot_id,omitempty"`
 }
 
 func (d *Driver) statePath(id string) string { return filepath.Join(d.stateRoot(), id+".json") }
@@ -56,6 +58,9 @@ func syncDir(path string) error {
 func (d *Driver) saveState(state *State) error {
 	if err := d.Check(); err != nil {
 		return err
+	}
+	if state.BootID == "" {
+		state.BootID = d.bootID
 	}
 	data, err := json.Marshal(state)
 	if err != nil {
@@ -115,11 +120,18 @@ func (d *Driver) NodeStageVolume(ctx context.Context, r *csi.NodeStageVolumeRequ
 		return nil, err
 	}
 	if state != nil {
-		if state.Error != "" {
-			return nil, status.Error(codes.FailedPrecondition, state.Error)
-		}
 		if state.Stage != r.StagingTargetPath || state.Mode != r.VolumeCapability.AccessMode.Mode {
 			return nil, status.Error(codes.AlreadyExists, "volume already staged with incompatible arguments")
+		}
+		if process := d.process(r.VolumeId); process == nil || !process.Alive() {
+			d.recoverVolume(ctx, state)
+			state, err = d.loadState(r.VolumeId)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if state.Error != "" {
+			return nil, status.Error(codes.FailedPrecondition, state.Error)
 		}
 		if process := d.process(r.VolumeId); process != nil && process.Alive() {
 			if device, err := d.mounts.Device(state.Device); err == nil && device == state.DeviceID {
@@ -343,8 +355,56 @@ func (d *Driver) NodeGetInfo(context.Context, *csi.NodeGetInfoRequest) (*csi.Nod
 
 func (d *Driver) NodeGetCapabilities(context.Context, *csi.NodeGetCapabilitiesRequest) (*csi.NodeGetCapabilitiesResponse, error) {
 	result := &csi.NodeGetCapabilitiesResponse{}
-	for _, capability := range []csi.NodeServiceCapability_RPC_Type{csi.NodeServiceCapability_RPC_STAGE_UNSTAGE_VOLUME, csi.NodeServiceCapability_RPC_SINGLE_NODE_MULTI_WRITER} {
+	for _, capability := range []csi.NodeServiceCapability_RPC_Type{
+		csi.NodeServiceCapability_RPC_STAGE_UNSTAGE_VOLUME, csi.NodeServiceCapability_RPC_SINGLE_NODE_MULTI_WRITER,
+		csi.NodeServiceCapability_RPC_GET_VOLUME_HEALTH} {
 		result.Capabilities = append(result.Capabilities, &csi.NodeServiceCapability{Type: &csi.NodeServiceCapability_Rpc{Rpc: &csi.NodeServiceCapability_RPC{Type: capability}}})
 	}
+
 	return result, nil
+}
+
+func (d *Driver) NodeGetVolumeHealth(ctx context.Context, r *csi.NodeGetVolumeHealthRequest) (*csi.NodeGetVolumeHealthResponse, error) {
+	if err := required(r.VolumeId, "volume ID"); err != nil {
+		return nil, err
+	}
+	if !uuidPattern.MatchString(r.VolumeId) ||
+		(r.StagingTargetPath != "" && !validTarget(r.StagingTargetPath)) ||
+		(r.VolumePublishPath != "" && !validTarget(r.VolumePublishPath)) {
+		return nil, status.Error(codes.InvalidArgument, "valid volume ID and absolute volume paths required")
+	}
+	unlock, err := d.lock("volume:" + r.VolumeId)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := d.Check(); err != nil {
+		return nil, err
+	}
+	state, err := d.loadState(r.VolumeId)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, status.Error(codes.NotFound, "volume is not staged")
+	}
+	if r.StagingTargetPath != "" && r.StagingTargetPath != state.Stage {
+		return nil, status.Error(codes.NotFound, "volume is not staged at requested path")
+	}
+	if _, err := d.nodeVolume(ctx, r.VolumeId); err != nil {
+		return nil, err
+	}
+	health := &csi.VolumeHealth{VolumeId: state.ID}
+	if state.Error != "" {
+		reason := state.Condition
+		if reason == "" {
+			reason = "RecoveryFailed"
+		}
+		health.HealthStatuses = []*csi.VolumeHealth_VolumeHealthEntry{{
+			Status: csi.VolumeHealthErrorType_INACCESSIBLE, Reason: reason, Message: state.Error}}
+	} else if process := d.process(state.ID); process == nil || !process.Alive() {
+		health.HealthStatuses = []*csi.VolumeHealth_VolumeHealthEntry{{
+			Status: csi.VolumeHealthErrorType_INACCESSIBLE, Reason: "RecoveryPending", Message: "backend recovery pending"}}
+	}
+	return &csi.NodeGetVolumeHealthResponse{VolumeHealth: health}, nil
 }

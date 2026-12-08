@@ -47,6 +47,7 @@ type Definition struct {
 
 type Process interface {
 	Device() string
+	Recreated() bool
 	PID() int
 	StartTime() string
 	Alive() bool
@@ -72,6 +73,7 @@ type Driver struct {
 	csi.UnimplementedControllerServer
 	csi.UnimplementedNodeServer
 	config      Config
+	bootID      string
 	backend     Backend
 	mounts      Mounts
 	guard       func() error
@@ -99,7 +101,11 @@ func New(config Config, backend Backend, mounts Mounts, guard func() error) (*Dr
 	if guard == nil {
 		guard = func() error { return CheckMount(config.MountInfo, config.Backing) }
 	}
-	return &Driver{config: config, backend: backend, mounts: mounts, guard: guard,
+	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil || !uuidPattern.MatchString(strings.TrimSpace(string(boot))) {
+		return nil, errors.New("cannot identify current node boot")
+	}
+	return &Driver{config: config, bootID: strings.TrimSpace(string(boot)), backend: backend, mounts: mounts, guard: guard,
 		operations: map[string]bool{}, processes: map[string]Process{}}, nil
 }
 

@@ -178,12 +178,13 @@ func (b CommandBackend) Run(ctx context.Context, args ...string) ([]byte, error)
 }
 
 type commandProcess struct {
-	command *exec.Cmd
-	done    chan struct{}
-	err     error
-	device  string
-	start   string
-	binary  string
+	command   *exec.Cmd
+	done      chan struct{}
+	err       error
+	device    string
+	recreated bool
+	start     string
+	binary    string
 }
 
 func processStart(pid int) (string, error) {
@@ -203,6 +204,7 @@ func processStart(pid int) (string, error) {
 }
 
 func (p *commandProcess) Device() string    { return p.device }
+func (p *commandProcess) Recreated() bool   { return p.recreated }
 func (p *commandProcess) PID() int          { return p.command.Process.Pid }
 func (p *commandProcess) StartTime() string { return p.start }
 func (p *commandProcess) Alive() bool {
@@ -276,7 +278,7 @@ func (b CommandBackend) Recover(ctx context.Context, volume string, failIO bool)
 func (b CommandBackend) launch(ctx context.Context, volume string, recovering, failIO bool) (result Process, startErr error) {
 	args := []string{"start", volume, "--recoverable", "--detach-on-signal"}
 	if recovering {
-		args = []string{"recover", "--volume", volume, "--detach-on-signal"}
+		args = []string{"recover", "--volume", volume, "--detach-on-signal", "--restart-if-missing"}
 		if failIO {
 			args = append(args, "--fail-io")
 		}
@@ -317,6 +319,10 @@ func (b CommandBackend) launch(ctx context.Context, volume string, recovering, f
 	announcementSeen := false
 	setDevice := func(path string) {
 		announcementSeen = true
+		if strings.HasPrefix(path, "fresh ") {
+			process.recreated = true
+			path = strings.TrimPrefix(path, "fresh ")
+		}
 		if devicePattern.MatchString(path) {
 			process.device = path
 		}
@@ -391,7 +397,7 @@ func (b CommandBackend) launch(ctx context.Context, volume string, recovering, f
 	select {
 	case path := <-announced:
 		setDevice(path)
-		if !devicePattern.MatchString(path) {
+		if process.device == "" {
 			return nil, errors.New("backend did not announce a block device")
 		}
 	case <-process.done:

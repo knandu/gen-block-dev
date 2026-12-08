@@ -95,7 +95,7 @@ class Volume:
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             if select.select([process.stdout], [], [], .05)[0]:
-                line = process.stdout.readline().strip()
+                line = process.stdout.readline().strip().removeprefix("fresh ")
                 if line.startswith("/dev/ublkb") and line[10:].isdigit():
                     if self.device is None:
                         self.device = pathlib.Path(line)
@@ -326,6 +326,26 @@ def main():
             assert volume.read(0) == pattern(0, 1)
             volume.orderly()
             print("PASS explicit SIGTERM detach + production recover", flush=True)
+            volume = Volume(root, "restart-missing", production=True)
+            volumes.append(volume)
+            assert volume.write(0, pattern(0, 9)) == 4096
+            os.fsync(volume.fd)
+            saved_record = volume.record.read_text()
+            volume.close_io()
+            volume.backend.terminate()
+            assert volume.backend.wait(timeout=10) == 0
+            volume.record.write_text(saved_record)
+            run(BINARY, "stop", "--volume", volume.volume)
+            assert not volume.record.exists() and not volume.device.exists()
+            volume.record.write_text(saved_record)
+            volume.backend = volume.launch([BINARY, "recover", "--volume", volume.volume,
+                                            "--restart-if-missing"])
+            volume.fd = os.open(volume.device, os.O_RDWR | os.O_DIRECT)
+            volume.write_buffer = mmap.mmap(-1, 4096)
+            volume.read_buffer = mmap.mmap(-1, 4096)
+            assert volume.read(0) == pattern(0, 9)
+            volume.orderly()
+            print("PASS missing-device unstage/reconciliation preserves flushed data", flush=True)
             volume = Volume(root, "failed-takeover", production=True)
             volumes.append(volume)
             assert volume.write(0, pattern(0, 1)) == 4096

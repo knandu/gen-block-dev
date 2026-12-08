@@ -17,6 +17,7 @@ func main() {
 	device := flag.String("device", "/dev/genblock", "disposable test block device")
 	hold := flag.Bool("hold", false, "keep reading with the same open device descriptor")
 	recovery := flag.Bool("recovery-workload", false, "checksummed write/verify workload with loopback test control")
+	restart := flag.Bool("restart-workload", false, "flushed append-only workload with an on-device reboot checkpoint")
 	control := flag.String("workload-command", "", "send status, verify, expect-eio or pending-read to the workload")
 	flag.Parse()
 	if *control != "" {
@@ -34,6 +35,10 @@ func main() {
 	}
 	if *recovery {
 		recoveryWorkload(fd, size)
+		return
+	}
+	if *restart {
+		restartWorkload(fd, size)
 		return
 	}
 	if size != 4<<50 {
