@@ -541,23 +541,33 @@ sudo apt-get install build-essential cmake ninja-build pkg-config liburing-dev \
 ```
 
 <details>
-<summary>Install upstream libublksrv v1.9 when no suitable package is available</summary>
+<summary>Building dependencies: private libublksrv v1.9</summary>
 
-For example, on Ubuntu 24.04:
+With Git, Autoconf, Automake, Libtool and Make available, pin upstream v1.9 to
+commit `6d0d922614ec18e6f2b5d476af8d540a1d9c1de8` and install privately:
 
 ```sh
-sudo apt-get install git autoconf automake libtool
+set -eu
+prefix=/opt/genblock-deps/ublksrv-v1.9
 git clone --depth 1 --branch v1.9 https://github.com/ublk-org/ublksrv.git
 cd ublksrv
+test "$(git rev-parse HEAD)" = 6d0d922614ec18e6f2b5d476af8d540a1d9c1de8
 autoreconf -fi
-./configure --without-libnfs --without-libiscsi --without-gnutls
+./configure --prefix="$prefix" --libdir="$prefix/lib" \
+    --without-libnfs --without-libiscsi --without-gnutls
 make -C lib -j2
-sudo make -C lib install
+sudo make -C lib install LDCONFIG=true
 sudo make -C include install
 sudo make install-pkgconfigDATA
-sudo ldconfig
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+pkg-config --modversion ublksrv
 cd ..
 ```
+
+Keep those environment variables for the genblock build and tests below.
+`LDCONFIG=true` disables upstream's linker-cache install hook.
+No global linker configuration or cache update is needed.
 
 </details>
 
