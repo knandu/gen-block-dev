@@ -12,6 +12,7 @@
 #include <future>
 #include <iostream>
 #include <memory>
+#include <limits>
 #include <pthread.h>
 #include <thread>
 
@@ -254,6 +255,37 @@ void stop_ublk(int device_id) {
         std::strcmp(base.name, target_name) != 0)
         throw std::runtime_error("refusing to stop a device without genblock runtime metadata");
     check_result(ublksrv_ctrl_stop_dev(control.get()), "UBLK STOP_DEV");
+}
+
+std::optional<bool> attached_ublk(const RecipeReader& definition) {
+    bool unknown = false;
+    try {
+        for (const auto& entry : std::filesystem::directory_iterator("/sys/block")) {
+            const auto name = entry.path().filename().string();
+            if (!name.starts_with("ublkb")) continue;
+            try {
+                const auto id = parse_number(name.substr(5));
+                if (id > static_cast<uint64_t>(std::numeric_limits<int>::max())) {
+                    unknown = true;
+                    continue;
+                }
+                if (::access("/dev/ublk-control", R_OK | W_OK) < 0) return {};
+                auto control = control_device(static_cast<int>(id));
+                const int result = ublksrv_ctrl_get_info(control.get());
+                if (result == -ENOENT || result == -ENODEV) continue;
+                check_result(result, "UBLK GET_INFO");
+                const auto* info = ublksrv_ctrl_get_dev_info(control.get());
+                if (info->state == UBLK_S_DEV_LIVE && definition.held_by(info->ublksrv_pid))
+                    return true;
+            } catch (const std::exception&) {
+                // Permissions, hidden PIDs and disappearing devices are not proof of detachment.
+                unknown = true;
+            }
+        }
+    } catch (const std::exception&) {
+        return {};
+    }
+    return unknown ? std::optional<bool>{} : std::optional<bool>{false};
 }
 
 } // namespace genblock

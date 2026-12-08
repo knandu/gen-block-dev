@@ -17,6 +17,7 @@ constexpr std::string_view usage =
     "genblock delete DIRECTORY             (offline directory volumes only)\n"
     "genblock sweep ROOT                   (remove recognized interrupted operations)\n"
     "genblock info CONFIG\n"
+    "genblock inspect CONFIG_OR_DIRECTORY  (read-only JSON)\n"
     "genblock dictionary-add CONFIG FILE\n"
     "genblock assign CONFIG FIRST_BLOCK BLOCK_COUNT generated|zero|dictionary INDEX\n"
     "genblock read CONFIG BLOCK OUTPUT_FILE\n"
@@ -89,6 +90,27 @@ int main(int argc, char** argv) {
             const auto result = genblock::sweep_volumes(argv[2]);
             for (const auto& path : result.removed) std::cout << "removed " << path << '\n';
             for (const auto& reason : result.retained) std::cout << "kept " << reason << '\n';
+            return 0;
+        }
+        if (command == "inspect") {
+            require_args(argc, 3);
+            const genblock::RecipeReader definition(argv[2]);
+            const auto& config = definition.config();
+            std::optional<bool> attached;
+#ifdef GENBLOCK_WITH_UBLK
+            attached = genblock::attached_ublk(definition);
+#endif
+            std::cout << "{\n  \"format_version\": " << config.format_version
+                      << ",\n  \"volume_id\": ";
+            if (config.volume_id.empty()) std::cout << "null";
+            else std::cout << '"' << config.volume_id << '"';
+            std::cout << ",\n  \"seed\": " << config.seed
+                      << ",\n  \"block_size\": " << config.block_size
+                      << ",\n  \"block_count\": " << config.block_count
+                      << ",\n  \"size_bytes\": " << config.capacity()
+                      << ",\n  \"generator\": \"splitmix64-v1\""
+                      << ",\n  \"attached\": " << (attached ? (*attached ? "true" : "false") : "null")
+                      << "\n}\n";
             return 0;
         }
         if (command == "stop") {

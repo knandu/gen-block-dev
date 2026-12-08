@@ -2,11 +2,68 @@
 
 import pathlib
 import fcntl
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import uuid
+
+
+def inspect_tests(binary):
+    def inspect(path, ok=True):
+        result = subprocess.run([binary, "inspect", str(path)], capture_output=True, text=True)
+        assert (result.returncode == 0) == ok, (result.stdout, result.stderr)
+        if not ok:
+            assert not result.stdout and result.stderr.startswith("genblock: "), result
+            return result.stderr
+        assert not result.stderr, result.stderr
+        return json.loads(result.stdout)
+
+    def create(*args):
+        subprocess.run([binary, "create", *map(str, args)], check=True, capture_output=True)
+
+    with tempfile.TemporaryDirectory(prefix="genblock-inspect-") as directory:
+        root = pathlib.Path(directory)
+        volume = root / "volume"
+        identity = "b4466885-5a14-5f80-baad-181bdaea2b43"
+        seed = 18446744073709551615
+        create(volume, 1048576, "--directory", "--seed", seed, "--id", identity)
+        expected = {
+            "format_version": 2, "volume_id": identity, "seed": seed,
+            "block_size": 4096, "block_count": 256, "size_bytes": 1048576,
+            "generator": "splitmix64-v1",
+        }
+        result = inspect(volume)
+        assert result.pop("attached") in (False, None)
+        assert result == expected, result
+        assert inspect(volume) == inspect(volume / "volume.conf")
+        for name in ("volume.conf", "data", "map"):
+            (volume / name).chmod(0o400)
+        # Inspection must not need Engine's write permissions or exclusive lock.
+        with (volume / "volume.conf").open("rb") as config:
+            fcntl.flock(config, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            assert inspect(volume)["volume_id"] == identity
+        legacy = root / "legacy"
+        legacy.mkdir()
+        create(legacy / "volume.conf", 1049000, "--block-size", 1024, "--seed", seed)
+        old = inspect(legacy)
+        assert old.pop("attached") in (False, None)
+        assert old == dict(expected, format_version=1, volume_id=None,
+                           block_size=1024, block_count=1024)
+        assert inspect(legacy) == inspect(legacy / "volume.conf")
+        assert "missing" in inspect(root / "missing", ok=False)
+        corrupt = root / "corrupt"
+        corrupt.mkdir()
+        (corrupt / "volume.conf").write_text("not a genblock config\n")
+        assert "config" in inspect(corrupt, ok=False)
+        (volume / "data").chmod(0o600)
+        with (volume / "data").open("r+b") as data:
+            data.truncate(4096)
+        assert "size" in inspect(volume, ok=False)
+        invalid = subprocess.run([binary, "inspect", str(legacy), "extra"], capture_output=True)
+        assert invalid.returncode != 0 and not invalid.stdout
+    print("PASS inspect v1/v2 JSON schema, exact uint64 seed, read-only locked files, and invalid volumes")
 
 
 def directory_tests(binary, crash_driver):
@@ -234,6 +291,7 @@ def main():
             run("stop", 0, ok=False)
             run("info", config)  # Failed startup released its definition locks.
     print("PASS CLI lifecycle, range validation, dictionaries, and restart")
+    inspect_tests(binary)
     directory_tests(binary, str(pathlib.Path(sys.argv[2]).resolve()))
 
 

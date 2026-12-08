@@ -1,6 +1,7 @@
 """Opt-in root test. Only formats the device created by this process."""
 
 import os
+import json
 import pathlib
 import re
 import select
@@ -74,7 +75,9 @@ def main():
         device = None
         mounted = False
         try:
+            assert json.loads(run(binary, "inspect", config).stdout)["attached"] is False
             backend, device = start_backend(creator)
+            assert json.loads(run(binary, "inspect", config).stdout)["attached"] is True
             assert run("blockdev", "--getdiscardzeroes", device).stdout.strip() == "0"
             queue = pathlib.Path("/sys/block") / device.name / "queue"
             assert int((queue / "discard_max_bytes").read_text()) > 0
@@ -119,6 +122,7 @@ def main():
             while device.exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
             assert not device.exists(), "ublk device was not deleted"
+            assert json.loads(run(binary, "inspect", config).stdout)["attached"] is False
             if directory_mode:
                 run(binary, "delete", config)
                 assert not config.exists()

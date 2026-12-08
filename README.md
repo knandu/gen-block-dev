@@ -644,6 +644,35 @@ qualification. See [the format and durability details](docs/design.md).
 The future CSI node plugin must also refuse operation when its backing
 filesystem is not mounted; Kubernetes integration is outside this change.
 
+### Machine-readable inspection
+
+`genblock inspect VOLUME_DIRECTORY` emits one JSON object and no progress text.
+It also accepts a legacy config path or a directory containing a legacy
+`volume.conf`. It opens the definition read-only, including while its backend
+holds the Engine locks. Missing/corrupt configs or incorrectly sized primary
+files produce a nonzero exit, an error on stderr, and no JSON.
+
+```json
+{
+  "format_version": 2,
+  "volume_id": "b4466885-5a14-5f80-baad-181bdaea2b43",
+  "seed": 42,
+  "block_size": 4096,
+  "block_count": 65536,
+  "size_bytes": 268435456,
+  "generator": "splitmix64-v1",
+  "attached": false
+}
+```
+
+Version 1 has `"volume_id": null`. Integers are exact unsigned decimal values;
+consumers must preserve 64-bit precision, particularly for seeds. `attached`
+is `true` when a live ublk device's server holds the definition's three primary
+inodes, `false` when the visible device inventory excludes that, and `null`
+when permissions, process visibility or an engine-only build prevent a
+determination. This is a point-in-time observation, not an ownership lock,
+transactional snapshot or data-integrity scan.
+
 ### End-to-end: zero file to generated file
 
 After building, run this single supported workflow on a ublk-enabled Linux host.
