@@ -15,7 +15,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_definitions(_FILE_OFFSET_BITS=64 _GNU_SOURCE)
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 
-add_library(genblock_engine src/engine.cpp src/request.cpp)
+add_library(genblock_engine src/engine.cpp src/request.cpp src/volume.cpp)
 target_include_directories(genblock_engine PUBLIC include)
 add_executable(genblock src/main.cpp)
 target_link_libraries(genblock PRIVATE genblock_engine)
@@ -62,9 +62,12 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(engine_tests tests/engine_tests.cpp)
     target_link_libraries(engine_tests PRIVATE genblock_engine)
+    add_executable(volume_crash_driver tests/volume_crash_driver.cpp)
+    target_link_libraries(volume_crash_driver PRIVATE genblock_engine)
     add_test(NAME engine COMMAND engine_tests)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.py $<TARGET_FILE:genblock>)
+    add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.py
+        $<TARGET_FILE:genblock> $<TARGET_FILE:volume_crash_driver>)
     add_test(NAME capacity_harness COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_capacity_test.py)
     add_test(NAME preallocate_file COMMAND ${Python3_EXECUTABLE}
@@ -82,6 +85,9 @@ if(BUILD_TESTING)
         add_test(NAME ublk_integration COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:genblock>)
         set_tests_properties(ublk_integration PROPERTIES SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
+        add_test(NAME ublk_directory_integration COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:genblock> --directory)
+        set_tests_properties(ublk_directory_integration PROPERTIES SKIP_RETURN_CODE 77 LABELS privileged TIMEOUT 180)
         add_test(NAME materialization_integration COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/ext4_materialization.py
             --run --binary $<TARGET_FILE:genblock>

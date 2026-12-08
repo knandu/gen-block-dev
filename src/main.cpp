@@ -13,6 +13,9 @@ namespace {
 
 constexpr std::string_view usage =
     "genblock create CONFIG CAPACITY_BYTES [--block-size B] [--seed N] [--data PATH] [--map PATH]\n"
+    "genblock create DIRECTORY CAPACITY_BYTES --directory [--block-size B] [--seed N] [--id UUID]\n"
+    "genblock delete DIRECTORY             (offline directory volumes only)\n"
+    "genblock sweep ROOT                   (remove recognized interrupted operations)\n"
     "genblock info CONFIG\n"
     "genblock dictionary-add CONFIG FILE\n"
     "genblock assign CONFIG FIRST_BLOCK BLOCK_COUNT generated|zero|dictionary INDEX\n"
@@ -43,24 +46,49 @@ int main(int argc, char** argv) {
         if (argc < 3) throw std::invalid_argument("missing command/config; use --help");
         const std::string command = argv[1];
         if (command == "create") {
-            if (argc < 4 || argc % 2 != 0) throw std::invalid_argument("invalid create arguments");
+            if (argc < 4) throw std::invalid_argument("invalid create arguments");
             uint32_t block_size = 4096;
             std::random_device random;
             uint64_t seed = (static_cast<uint64_t>(random()) << 32) ^ random();
             std::filesystem::path data = std::string(argv[2]) + ".data";
             std::filesystem::path map = std::string(argv[2]) + ".map";
-            for (int i = 4; i < argc; i += 2) {
+            std::string id;
+            bool directory = false, custom_paths = false, explicit_id = false;
+            for (int i = 4; i < argc; ++i) {
                 const std::string option = argv[i];
-                if (option == "--block-size") block_size = small_number(argv[i + 1]);
-                else if (option == "--seed") seed = genblock::parse_number(argv[i + 1]);
-                else if (option == "--data") data = argv[i + 1];
-                else if (option == "--map") map = argv[i + 1];
+                if (option == "--directory") { directory = true; continue; }
+                if (++i == argc) throw std::invalid_argument("missing value for " + option);
+                if (option == "--block-size") block_size = small_number(argv[i]);
+                else if (option == "--seed") seed = genblock::parse_number(argv[i]);
+                else if (option == "--data") { data = argv[i]; custom_paths = true; }
+                else if (option == "--map") { map = argv[i]; custom_paths = true; }
+                else if (option == "--id") { id = argv[i]; explicit_id = true; }
                 else throw std::invalid_argument("unknown option " + option);
             }
-            genblock::Engine::create(argv[2], genblock::parse_number(argv[3]), block_size, seed, data, map);
+            if (explicit_id && (!directory || !genblock::valid_volume_id(id)))
+                throw std::invalid_argument("--id requires directory mode and a valid UUID");
+            if (directory) {
+                if (custom_paths) throw std::invalid_argument("directory volumes have fixed data and map paths");
+                genblock::create_volume(argv[2], genblock::parse_number(argv[3]), block_size, seed, id);
+            } else {
+                genblock::Engine::create(argv[2], genblock::parse_number(argv[3]), block_size, seed, data, map);
+            }
             genblock::Engine engine(argv[2]);
             std::cout << "created " << engine.config().capacity() << " bytes, "
                       << engine.config().block_count << " blocks, seed " << engine.config().seed << '\n';
+            if (directory) std::cout << "volume_id " << engine.config().volume_id << '\n';
+            return 0;
+        }
+        if (command == "delete") {
+            require_args(argc, 3);
+            genblock::delete_volume(argv[2]);
+            return 0;
+        }
+        if (command == "sweep") {
+            require_args(argc, 3);
+            const auto result = genblock::sweep_volumes(argv[2]);
+            for (const auto& path : result.removed) std::cout << "removed " << path << '\n';
+            for (const auto& reason : result.retained) std::cout << "kept " << reason << '\n';
             return 0;
         }
         if (command == "stop") {
@@ -82,6 +110,8 @@ int main(int argc, char** argv) {
             std::cout << "capacity " << c.capacity() << "\nblock_size " << c.block_size
                       << "\nblock_count " << c.block_count << "\nseed " << c.seed
                       << "\ndata " << c.data_path << "\nmap " << c.map_path << '\n';
+            if (c.format_version == 2)
+                std::cout << "format 2\nvolume_id " << c.volume_id << '\n';
             for (size_t i = 0; i < c.dictionaries.size(); ++i)
                 std::cout << "dictionary " << i << ' ' << c.dictionaries[i].block_count
                           << " blocks " << c.dictionaries[i].path << '\n';
