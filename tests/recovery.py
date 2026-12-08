@@ -326,6 +326,60 @@ def main():
             assert volume.read(0) == pattern(0, 1)
             volume.orderly()
             print("PASS explicit SIGTERM detach + production recover", flush=True)
+            volume = Volume(root, "failed-takeover", production=True)
+            volumes.append(volume)
+            assert volume.write(0, pattern(0, 1)) == 4096
+            volume.crash()
+            failed = subprocess.run([ADAPTER, "recover", "--volume", str(volume.volume)],
+                                    capture_output=True, text=True, timeout=10,
+                                    env={**os.environ, "GENBLOCK_TEST_FAIL_RECOVERY": "1"})
+            assert failed.returncode != 0 and "preserving device" in failed.stderr, failed
+            volume.quiesced()
+            assert volume.device.exists()
+            retry = volume.spawn([BINARY, "recover", "--volume", volume.volume])
+            if select.select([retry.stdout], [], [], 10)[0] and retry.stdout.readline().strip() == str(volume.device):
+                volume.backend = retry
+                assert volume.read(0) == pattern(0, 1)
+                volume.orderly()
+                print("PASS interrupted recovery setup can be retried", flush=True)
+            else:
+                assert retry.wait(timeout=10) != 0
+                assert volume.device.exists() and volume.info()["state"] == 2
+                print("LIMIT interrupted recovery before queue setup: retry refused; "
+                      "device remains waiting, not deleted; operator action required", flush=True)
+                volume.close_io()
+                print("confirmed owned incomplete-recovery stop target", volume.info(), flush=True)
+                run(BINARY, "stop", "--volume", volume.volume)
+                saved = volume.root / "acknowledged-block"
+                run(BINARY, "read", volume.volume, 0, saved)
+                assert saved.read_bytes() == pattern(0, 1)
+                run(BINARY, "delete", volume.volume)
+            print("PASS failed recovery setup never deletes the device; acknowledged data retained", flush=True)
+            volume = Volume(root, "fail-io", production=True)
+            volumes.append(volume)
+            assert volume.write(0, pattern(0, 1)) == 4096
+            volume.crash()
+            reader, read_outcome = pending(lambda: os.preadv(volume.fd, [volume.read_buffer], 0))
+            writer, write_outcome = pending(lambda: volume.write(1, pattern(1, 1)))
+            time.sleep(.1)
+            assert reader.is_alive() and writer.is_alive(), "requests did not wait for recovery"
+            volume.backend = volume.launch([BINARY, "recover", "--volume", volume.volume, "--fail-io"])
+            for worker, outcome in ((reader, read_outcome), (writer, write_outcome)):
+                worker.join(timeout=10)
+                assert not worker.is_alive() and outcome.get("errno") == errno.EIO, outcome
+            for _ in range(20):
+                for operation in (lambda: os.preadv(volume.fd, [volume.read_buffer], 0),
+                                  lambda: volume.write(1, pattern(1, 2))):
+                    try:
+                        result = operation()
+                    except OSError as error:
+                        assert error.errno == errno.EIO, error
+                    else:
+                        raise AssertionError(f"fail mode returned successful I/O: {result}")
+            assert volume.info()["state"] == 1 and volume.device.exists()
+            volume.orderly()
+            print("PASS fail-io: pending + 20 later reads/writes on held descriptor EIO, never EOF; unstage removes device",
+                  flush=True)
             volume = Volume(root, "delete", production=True)
             volumes.append(volume)
             volume.crash()

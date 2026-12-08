@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
@@ -30,6 +31,7 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 type Config struct {
 	Backing, MountInfo, NodeID string
+	RecoveryTimeout            time.Duration
 }
 
 type Definition struct {
@@ -49,11 +51,13 @@ type Process interface {
 	StartTime() string
 	Alive() bool
 	Stop(context.Context) error
+	Detach(context.Context) error
 }
 
 type Backend interface {
 	Run(context.Context, ...string) ([]byte, error)
 	Start(context.Context, string) (Process, error)
+	Recover(context.Context, string, bool) (Process, error)
 }
 
 type Mounts interface {
@@ -67,13 +71,18 @@ type Driver struct {
 	csi.UnimplementedIdentityServer
 	csi.UnimplementedControllerServer
 	csi.UnimplementedNodeServer
-	config     Config
-	backend    Backend
-	mounts     Mounts
-	guard      func() error
-	mu         sync.Mutex
-	operations map[string]bool
-	processes  map[string]Process
+	config      Config
+	backend     Backend
+	mounts      Mounts
+	guard       func() error
+	mu          sync.Mutex
+	operations  map[string]bool
+	processes   map[string]Process
+	stopping    bool
+	cancel      context.CancelFunc
+	monitorDone chan struct{}
+	recoveries  sync.WaitGroup
+	active      sync.WaitGroup
 }
 
 func New(config Config, backend Backend, mounts Mounts, guard func() error) (*Driver, error) {
@@ -81,6 +90,12 @@ func New(config Config, backend Backend, mounts Mounts, guard func() error) (*Dr
 		return nil, errors.New("absolute backing path and node ID are required")
 	}
 	config.Backing = filepath.Clean(config.Backing)
+	if config.RecoveryTimeout == 0 {
+		config.RecoveryTimeout = 60 * time.Second
+	}
+	if config.RecoveryTimeout < 0 {
+		return nil, errors.New("recovery timeout must be positive")
+	}
 	if guard == nil {
 		guard = func() error { return CheckMount(config.MountInfo, config.Backing) }
 	}
@@ -128,11 +143,15 @@ func (d *Driver) volume(id string) string { return filepath.Join(d.volumeRoot(),
 func (d *Driver) lock(key string) (func(), error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.stopping {
+		return nil, status.Error(codes.Unavailable, "plugin is shutting down")
+	}
 	if d.operations[key] {
 		return nil, status.Error(codes.Aborted, "operation in progress")
 	}
 	d.operations[key] = true
-	return func() { d.mu.Lock(); delete(d.operations, key); d.mu.Unlock() }, nil
+	d.active.Add(1)
+	return func() { d.mu.Lock(); delete(d.operations, key); d.mu.Unlock(); d.active.Done() }, nil
 }
 
 func (d *Driver) process(id string) Process {

@@ -10,6 +10,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <future>
 #include <fcntl.h>
 #include <fstream>
@@ -35,6 +36,7 @@ constexpr uint64_t recovery_flags = UBLK_F_USER_RECOVERY | UBLK_F_USER_RECOVERY_
 struct Context {
     Engine& engine;
     std::mutex io;
+    bool fail_io = false;
 };
 
 void check_result(int result, const char* operation) {
@@ -65,6 +67,10 @@ int handle_request(const ublksrv_queue* queue, const ublk_io_data* data) {
     try {
         auto& context = *static_cast<Context*>(queue->dev->tgt.tgt_data);
         const std::lock_guard guard(context.io);
+        if (context.fail_io) {
+            ublksrv_complete_io(queue, data->tag, -EIO);
+            return 0;
+        }
         auto& engine = context.engine;
         const auto& io = *data->iod;
         Operation operation;
@@ -357,6 +363,10 @@ class Session {
 public:
     Session(Control& control, const Config& config) : control_(control), config_(config) {}
     ~Session() {
+        if (added && preserve_on_error && std::uncaught_exceptions() != 0) {
+            std::cerr << "recovery failed after takeover; preserving device for another recovery\n";
+            std::_Exit(1);
+        }
         if (added) {
             const int result = ublksrv_ctrl_stop_dev(control_.get());
             if (result < 0) std::cerr << "warning: stop failed: " << result << '\n';
@@ -376,6 +386,7 @@ public:
     std::thread worker;
     bool added = false;
     bool runtime = false;
+    bool preserve_on_error = false;
 private:
     Control& control_;
     const Config& config_;
@@ -383,7 +394,8 @@ private:
 
 } // namespace
 
-void run_ublk(Engine& engine, bool recoverable, bool detach_on_signal, bool recovering) {
+void run_ublk(Engine& engine, bool recoverable, bool detach_on_signal, bool recovering,
+              bool fail_io = false) {
     SignalMask signals;
     const auto& config = engine.config();
     Runtime record;
@@ -408,13 +420,18 @@ void run_ublk(Engine& engine, bool recoverable, bool detach_on_signal, bool reco
     auto initialized = ready.get_future();
     std::atomic<bool> done = false;
     std::atomic<int> queue_error = 0;
-    Context context {engine, {}};
+    Context context {engine, {}, fail_io};
     Session session(control, config);
     ublksrv_ctrl_set_priv_data(control.get(), &context);
     if (recovering) check_result(ublksrv_ctrl_start_recovery(control.get()), "UBLK START_RECOVERY");
     else check_result(ublksrv_ctrl_add_dev(control.get()), "UBLK ADD_DEV");
     session.added = true;
     session.runtime = recovering;
+    session.preserve_on_error = recovering;
+#ifdef GENBLOCK_RECOVERY_TEST_HOOKS
+    if (recovering && std::getenv("GENBLOCK_TEST_FAIL_RECOVERY"))
+        throw std::runtime_error("injected post-takeover recovery failure");
+#endif
     check_result(ublksrv_ctrl_get_affinity(control.get()), "UBLK GET_AFFINITY");
     std::filesystem::create_directories(ublksrv_get_pid_dir());
     session.dev = ublksrv_dev_init(control.get());
@@ -507,8 +524,8 @@ void start_ublk(Engine& engine, bool recoverable, bool detach_on_signal) {
     run_ublk(engine, recoverable, detach_on_signal, false);
 }
 
-void recover_ublk(Engine& engine, bool detach_on_signal) {
-    run_ublk(engine, true, detach_on_signal, true);
+void recover_ublk(Engine& engine, bool detach_on_signal, bool fail_io) {
+    run_ublk(engine, true, detach_on_signal, true, fail_io);
 }
 
 void stop_waiting_ublk(Engine& engine) {

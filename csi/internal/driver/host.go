@@ -244,27 +244,69 @@ func (p *commandProcess) Stop(ctx context.Context) error {
 	}
 }
 
+func (p *commandProcess) Detach(ctx context.Context) error {
+	if !p.Alive() {
+		return nil
+	}
+	if err := p.command.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return err
+	}
+	select {
+	case <-p.done:
+		return p.err
+	case <-ctx.Done():
+		// SIGKILL also preserves a recoverable device, even if flushing stalled.
+		if p.Alive() {
+			_ = p.command.Process.Kill()
+		}
+		return ctx.Err()
+	}
+}
+
 var devicePattern = regexp.MustCompile(`^/dev/ublkb[0-9]+$`)
 
 func (b CommandBackend) Start(ctx context.Context, volume string) (result Process, startErr error) {
-	command := exec.Command(b.Binary, "start", volume)
-	command.Stderr = os.Stderr
-	stdout, err := command.StdoutPipe()
+	return b.launch(ctx, volume, false, false)
+}
+
+func (b CommandBackend) Recover(ctx context.Context, volume string, failIO bool) (Process, error) {
+	return b.launch(ctx, volume, true, failIO)
+}
+
+func (b CommandBackend) launch(ctx context.Context, volume string, recovering, failIO bool) (result Process, startErr error) {
+	args := []string{"start", volume, "--recoverable", "--detach-on-signal"}
+	if recovering {
+		args = []string{"recover", "--volume", volume, "--detach-on-signal"}
+		if failIO {
+			args = append(args, "--fail-io")
+		}
+	}
+	command := exec.Command(b.Binary, args...)
+	var stderr strings.Builder
+	command.Stderr = io.MultiWriter(os.Stderr, &stderr)
+	// Own both pipe ends: Cmd.Wait must not close a delayed announcement reader.
+	stdout, writer, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
+	command.Stdout = writer
 	if err := command.Start(); err != nil {
+		stdout.Close()
+		writer.Close()
 		return nil, err
 	}
+	writer.Close()
 	process := &commandProcess{command: command, done: make(chan struct{}), binary: b.Binary}
 	process.start, err = processStart(command.Process.Pid)
 	if err != nil {
 		_ = command.Process.Kill()
 		_ = command.Wait()
+		stdout.Close()
 		return nil, err
 	}
 	announced := make(chan string, 1)
 	go func() {
+		defer stdout.Close()
 		reader := bufio.NewReader(stdout)
 		line, _ := reader.ReadString('\n')
 		announced <- strings.TrimSpace(line)
@@ -291,7 +333,7 @@ func (b CommandBackend) Start(ctx context.Context, volume string) (result Proces
 			}
 			stop, cancel := context.WithTimeout(context.Background(), stopTimeout)
 			defer cancel()
-			if err := process.Stop(stop); err != nil && process.Alive() {
+			if err := process.Detach(stop); err != nil && process.Alive() {
 				_ = process.command.Process.Kill()
 			}
 			select {
@@ -300,15 +342,46 @@ func (b CommandBackend) Start(ctx context.Context, volume string) (result Proces
 				startErr = errors.Join(startErr, errors.New("startup backend exit unconfirmed; allocation may require manual cleanup"))
 				return
 			}
+			if message := strings.TrimSpace(stderr.String()); message != "" {
+				startErr = errors.Join(startErr, errors.New(message))
+			}
 			if !announcementSeen {
-				setDevice(<-announced)
+				select {
+				case path := <-announced:
+					setDevice(path)
+				case <-time.After(5 * time.Second):
+					stdout.Close()
+				}
+			}
+			// A cancelled recovery must never delete an already-published device.
+			if recovering {
+				return
+			}
+			cleanup, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cleanupCancel()
+			if _, err := os.Lstat(filepath.Join(volume, ".genblock-runtime")); err == nil {
+				record, err := os.ReadFile(filepath.Join(volume, ".genblock-runtime"))
+				if err != nil || !strings.Contains("\n"+string(record), fmt.Sprintf("\nserver_pid %d\n", process.PID())) {
+					// A refused second start must not clean up the first server's allocation.
+					return
+				}
+				for {
+					_, err = b.Run(cleanup, "stop", "--volume", volume)
+					if err == nil {
+						break
+					}
+					if cleanup.Err() != nil || !strings.Contains(err.Error(), "not waiting for recovery") {
+						startErr = errors.Join(startErr, fmt.Errorf("startup device cleanup failed: %w", err))
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				return
 			}
 			if process.device == "" {
 				startErr = errors.Join(startErr, errors.New("startup allocation ID unavailable; partial ublk allocation may require manual cleanup"))
 				return
 			}
-			cleanup, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cleanupCancel()
 			if _, err := b.Run(cleanup, "cleanup", strings.TrimPrefix(process.device, "/dev/ublkb"),
 				"--expected-pid", strconv.Itoa(process.PID())); err != nil {
 				startErr = errors.Join(startErr, fmt.Errorf("startup device cleanup failed: %w", err))

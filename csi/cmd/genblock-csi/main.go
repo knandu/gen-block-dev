@@ -25,10 +25,14 @@ func main() {
 	mountinfo := flag.String("host-mountinfo", "/proc/self/mountinfo", "host mountinfo file")
 	node := flag.String("node-id", os.Getenv("NODE_NAME"), "Kubernetes node name")
 	binary := flag.String("genblock", "/usr/local/bin/genblock", "genblock executable")
+	recoveryTimeout := flag.Duration("recovery-timeout", 60*time.Second, "time to recover a backend before serving EIO until unstage")
 	flag.Parse()
+	if *recoveryTimeout <= 0 {
+		log.Fatal("recovery-timeout must be positive")
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
-	d, err := driver.New(driver.Config{Backing: *backing, MountInfo: *mountinfo, NodeID: *node},
+	d, err := driver.New(driver.Config{Backing: *backing, MountInfo: *mountinfo, NodeID: *node, RecoveryTimeout: *recoveryTimeout},
 		driver.CommandBackend{Binary: *binary}, driver.HostMounts{}, nil)
 	if err != nil {
 		log.Fatal(err)
@@ -82,6 +86,16 @@ func main() {
 	csi.RegisterIdentityServer(server, d)
 	csi.RegisterControllerServer(server, d)
 	csi.RegisterNodeServer(server, d)
+	if err := d.Start(ctx); err != nil {
+		log.Fatal(err)
+	}
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := d.Shutdown(shutdown); err != nil {
+			log.Printf("backend detach: %v", err)
+		}
+	}()
 	go func() { <-ctx.Done(); server.Stop() }()
 	log.Printf("%s %s serving CSI", driver.Name, driver.Version)
 	if err := server.Serve(listener); err != nil && ctx.Err() == nil {
