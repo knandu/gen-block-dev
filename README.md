@@ -37,7 +37,10 @@ stage fresh devices from intact volume directories; see the CSI recovery limits.
 On nodes with staged recoverable volumes, an orderly reboot can hang because a
 device waiting for recovery blocks readers, as confirmed with LVM's shutdown scan.
 Before rebooting, delete the consuming pods and wait for their volumes to finish
-unstaging. A fix is in progress.
+unstaging. The [implemented shutdown handling](csi/README.md#graceful-node-shutdown)
+requires kubelet graceful node shutdown; see the
+[lifecycle findings](csi/README.md#lifecycle-findings-and-evidence) for evidence
+and remaining limits.
 
 <details>
 <summary>Names and terminology</summary>
