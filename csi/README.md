@@ -44,6 +44,67 @@ Each PVC still has its own UUID, backing files, writes and lifecycle. A shared
 seed is not shared writable storage, deduplication, or a clone. Omitting `seed`
 retains the per-request-name deterministic default.
 
+## Lifecycle findings and evidence
+
+This bounded experiment separates volume identity from backend-process,
+kernel-device and application-descriptor lifetimes. The persistent backing
+directory and its UUID identify the volume; a saved device number is only a
+hint. Reconciliation checks `boot_id`, kernel `diskseq`, UUID, parameters and
+server ownership before recovering an allocation or staging a fresh one.
+It must **never adopt or remove an unrelated device**. After reboot, the data
+directory survives but the old kernel allocation does not; a missing backing
+mount is an error, not permission to create files on the underlying filesystem.
+
+| Boundary observed | Failure semantics and chosen response |
+|---|---|
+| Device deleted with an application descriptor still open | Later reads returned successful EOF in the observed case, not necessarily EIO. Deletion is not a transparent recovery deadline. |
+| Recoverable device loses its server | Pending I/O can wait indefinitely. Ordinary plugin restart detaches, then a replacement server performs identity-checked recovery. |
+| Normal recovery exceeds its deadline | An EIO-only server retains the device and errors pending and later I/O. This requires a server that can attach; it is not kernel fail-fast. |
+| Exit after START_RECOVERY, before queue readiness | A second takeover can be refused, leaving sticky `StuckRecovery`, failed Stage/Publish and abnormal health. Even an EIO server cannot attach; operator removal can expose EOF on held descriptors. |
+| Node shutdown with staged recoverable devices | Detaching can leave shutdown readers waiting for a server that will never return; LVM's shutdown scan demonstrated this. Use graceful ordering and orderly backend stop instead. |
+
+Genblock-owned fallible preparation was moved before START_RECOVERY, but
+libublksrv initialization and queue readiness still leave a takeover hazard:
+it was **reduced, not eliminated**. See [the kernel boundary and operator
+procedure](#interrupted-recovery-and-operator-action).
+
+Restart and shutdown therefore cannot share one SIGTERM policy. The plugin
+queries host logind/systemd state; a definite ordinary restart detaches.
+Shutdown or ambiguous/failed detection rejects new stages/publications, briefly
+drains kubelet cleanup with the CSI listener alive, then orderly stops remaining
+owned backends. Conservative detection sacrifices descriptor continuity on an
+ordinary restart if detection fails: removal can produce errors or EOF.
+[Shutdown ordering](#graceful-node-shutdown) depends on kubelet's graceful
+shutdown budget and critical plugin priority, not priority alone.
+
+Checking kubelet settings alone was insufficient: a later distribution logind
+drop-in capped the effective inhibitor delay at 30 seconds. The
+[deployment instructions](../docs/dev-cluster.md#graceful-node-shutdown)
+include a later operator-managed 150-second override and verification of the
+actual kubelet delay lock. LVM filtering is recommended hygiene, not this fix.
+
+### Evidence and limits
+
+- [Native recovery tests](../tests/recovery.py) and the
+  [pod/process recovery workload](tests/recovery.py) verify acknowledged writes
+  after process crashes. [Reboot tests](tests/node_restart.py) instead verify
+  flushed checkpoints. No torn blocks were observed in the tested scenarios;
+  neither result guarantees atomic writes or power-loss durability.
+- Reboot cases are bounded observations on the tested kernel/environment, not
+  statistical reliability measurements. The foreign-ID test reconstructs stale
+  state: it saves real records, unstages, restores those records, reboots, then
+  occupies the old ID before releasing the plugin. It tests reconciliation,
+  not persistence ordering during a real crash.
+- A standalone-sanity run collided with the cluster supervisor over shared
+  `.csi-state`, leaving stale/error records. The clean run stopped the cluster
+  supervisor first; two independent supervisors must not share that state.
+- Public result summaries are in [standalone recovery](https://github.com/knandu/gen-block-dev/pull/6),
+  [CSI recovery](https://github.com/knandu/gen-block-dev/pull/7) and
+  [reboot/shutdown validation](https://github.com/knandu/gen-block-dev/pull/9).
+  These link the findings to implementation and tests, not to public raw logs:
+  the retained lab archives are private. Hard power-off, multi-node operation
+  and production reliability claims remain outside this experiment.
+
 ## Definition and lifecycle
 
 - Definitions: `/var/lib/genblock-backing/volumes/<UUID>/`.
