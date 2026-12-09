@@ -22,6 +22,18 @@ Use the existing private libublksrv v1.9 installation when building genblock.
 Go's version above is the separately installed development toolchain, not the
 Go compiler version printed by the k3s binary.
 
+The host must load `ublk_drv` before the plugin starts, including after a reboot.
+On a dedicated development node, configure the existing module once:
+
+```sh
+sudo modprobe ublk_drv
+printf 'ublk_drv\n' | sudo tee /etc/modules-load.d/genblock.conf
+test -c /dev/ublk-control
+```
+
+The container does not install modules or repair host configuration. A missing
+control device is a recovery error, not evidence that a saved allocation is gone.
+
 ## Install Go
 
 On a fresh amd64 VM, with no existing `/usr/local/go`:
@@ -70,6 +82,63 @@ of copying credentials into the checkout. Verify CoreDNS, metrics-server and
 local-path-provisioner are available. Traefik and ServiceLB must be absent.
 The existing `local-path` StorageClass remains the default; do not annotate
 the genblock StorageClass as default.
+
+## Graceful node shutdown
+
+This setting is **required** for shutdown-safe staged recoverable devices.
+Create a kubelet configuration drop-in in k3s's supported configuration
+directory, preserving other drop-ins and kubelet arguments:
+
+```yaml
+# /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-genblock-shutdown.conf
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+shutdownGracePeriod: 150s
+shutdownGracePeriodCriticalPods: 60s
+```
+
+Restart k3s while no disposable volumes are staged, then verify the effective
+`kubeletconfig` through the node's `/proxy/configz` API: the two fields must be
+`2m30s` and `1m0s`, not their disabled `0s` defaults. Do not pass these as
+`--shutdown-grace-period` flags: the pinned kubelet requires configuration fields.
+Also verify the kubelet's
+logind shutdown inhibitor is active and its delay can cover 150 seconds.
+Some distributions ship an alphabetically later logind drop-in that overrides
+kubelet's generated `99-kubelet.conf` (for example an unattended-upgrades
+30-second limit). If needed, add an operator-managed later override:
+
+```ini
+# /etc/systemd/logind.conf.d/zz-genblock-shutdown.conf
+[Login]
+InhibitDelayMaxSec=150
+```
+
+Reload logind and restart k3s on the idle node. Verify
+`systemd-inhibit --list` contains kubelet's shutdown delay lock and
+`busctl --system get-property org.freedesktop.login1 /org/freedesktop/login1
+org.freedesktop.login1.Manager InhibitDelayMaxUSec` returns at least `150000000`.
+Nonzero kubelet settings alone are not proof that its shutdown manager started.
+The pinned kubelet enables GracefulNodeShutdown by default; a deployment that
+overrides feature gates must keep it enabled. The node needs working systemd
+and logind, and the plugin's host system-bus socket mount.
+
+The total budget gives normal pods 90 seconds, followed by 60 seconds for
+critical pods. The node plugin's `system-node-critical` priority and 45-second
+pod grace place it in that final window. Its detection (at most two seconds),
+CSI drain (at most five), and concurrent backend stop budget (30) leave margin
+before kubelet kills the container. These are conservative development values,
+not universal storage/application shutdown guarantees.
+
+Use the consuming application's termination grace to finish and flush its
+writes. The plugin allows late unpublish/unstage briefly, then stops remaining
+devices rather than leaving them without a server. An app still holding a
+removed device can see errors or EOF. An abrupt plugin kill during shutdown can
+still hang the node; see [shutdown limits](../csi/README.md#graceful-node-shutdown).
+Hard power loss and multi-node are out of scope.
+
+Exclude `/dev/ublkb*` from LVM scanning where appropriate for the node, while
+preserving its existing filters. This is recommended hygiene, not a substitute
+for shutdown ordering, and neither deployment nor tests modify `lvm.conf`.
 
 ## Cache the pinned CSI sidecars
 

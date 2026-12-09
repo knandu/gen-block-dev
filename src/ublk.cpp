@@ -37,6 +37,20 @@ struct Context {
     Engine& engine;
     std::mutex io;
     bool fail_io = false;
+    struct FreeBuffer {
+        void operator()(void* buffer) const { std::free(buffer); }
+    };
+    std::array<std::unique_ptr<void, FreeBuffer>, 16> buffers;
+
+    Context(Engine& volume, bool fail) : engine(volume), fail_io(fail) {
+        for (auto& buffer : buffers) {
+            void* allocation = nullptr;
+            const int error = ::posix_memalign(&allocation, static_cast<size_t>(::getpagesize()),
+                                               io_buffer_bytes);
+            if (error) throw std::system_error(error, std::generic_category(), "allocate I/O buffer");
+            buffer.reset(allocation);
+        }
+    }
 };
 
 void check_result(int result, const char* operation) {
@@ -134,6 +148,13 @@ ublksrv_tgt_type make_target() {
     target.name = target_name;
     target.init_tgt = init_target;
     target.handle_io_async = handle_request;
+    target.alloc_io_buf = [](const ublksrv_queue* queue, int tag, int size) -> void* {
+        auto& context = *static_cast<Context*>(queue->dev->tgt.tgt_data);
+        if (tag < 0 || static_cast<size_t>(tag) >= context.buffers.size() ||
+            size < 0 || static_cast<unsigned>(size) > io_buffer_bytes) return nullptr;
+        return context.buffers[static_cast<size_t>(tag)].get();
+    };
+    target.free_io_buf = [](const ublksrv_queue*, void*, int) {};
     return target;
 }
 
@@ -314,8 +335,15 @@ void remove_runtime(const Config& config) {
     if (directory.get() < 0 || ::fsync(directory.get()) < 0) fail_errno("sync runtime removal");
 }
 
-void validate_runtime(const Config& config, const Runtime& r, Control& control) {
+void validate_record(const Config& config, const Runtime& r) {
     if (r.volume_id != config.volume_id) throw std::runtime_error("recovery volume UUID mismatch");
+    if (r.params != parameters(device_params(config)) || (r.flags & recovery_flags) != recovery_flags ||
+        r.queues != 1 || r.depth != 16 || r.max_io_bytes != io_buffer_bytes)
+        throw std::runtime_error("recovery device parameters mismatch");
+}
+
+void validate_runtime(const Config& config, const Runtime& r, Control& control) {
+    validate_record(config, r);
     if (r.boot_id != boot_id()) throw std::runtime_error("recovery record belongs to another boot");
     check_result(ublksrv_ctrl_get_info(control.get()), "UBLK GET_INFO (recovery record)");
     const auto& info = *ublksrv_ctrl_get_dev_info(control.get());
@@ -339,6 +367,42 @@ void validate_runtime(const Config& config, const Runtime& r, Control& control) 
         info.max_io_buf_bytes != r.max_io_bytes || info.nr_hw_queues != 1 ||
         info.queue_depth != 16 || info.max_io_buf_bytes != io_buffer_bytes)
         throw std::runtime_error("recovery device parameters mismatch");
+}
+
+bool discard_stale_runtime(const Config& config) {
+    const auto path = runtime_path(config);
+    if (!std::filesystem::exists(std::filesystem::symlink_status(path))) return true;
+    const auto record = read_runtime(config);
+    validate_record(config, record);
+    auto control = control_device(record.device_id);
+    const int result = ublksrv_ctrl_get_info(control.get());
+    bool missing = result == -ENOENT || result == -ENODEV;
+    if (result == -EOPNOTSUPP) {
+        // v1.9's legacy-opcode fallback can mask ENODEV as EOPNOTSUPP.
+        // Require working control access and authoritative sysfs absence.
+        __u64 features = 0;
+        check_result(ublksrv_ctrl_get_features(control.get(), &features), "UBLK GET_FEATURES");
+        const std::filesystem::path directory("/sys/class/ublk-char");
+        if (!std::filesystem::is_directory(directory))
+            throw std::runtime_error("cannot classify missing device: ublk sysfs unavailable");
+        std::error_code error;
+        const auto status = std::filesystem::symlink_status(
+            directory / ("ublkc" + std::to_string(record.device_id)), error);
+        if (error && error != std::errc::no_such_file_or_directory)
+            throw std::system_error(error, "classify ublk allocation");
+        missing = status.type() == std::filesystem::file_type::not_found;
+    }
+    if (!missing) check_result(result, "UBLK GET_INFO (restart classification)");
+    const bool previous_boot = record.boot_id != boot_id();
+    const bool reused = !missing && disk_sequence(record.device_id) != record.diskseq;
+    if (!missing && !previous_boot && !reused) return false;
+    // Engine holds the volume's exclusive locks. Never stop or attach the
+    // allocation now using the old ID; ADD_DEV will choose an available ID.
+    std::cerr << "reconcile: " << (missing ? "device missing" :
+        previous_boot ? "record from previous boot" : "device ID reused")
+        << "; discarding stale runtime record and starting a fresh device\n";
+    remove_runtime(config);
+    return true;
 }
 
 // Handle signals in ordinary control-thread context, never call libublksrv,
@@ -395,7 +459,7 @@ private:
 } // namespace
 
 void run_ublk(Engine& engine, bool recoverable, bool detach_on_signal, bool recovering,
-              bool fail_io = false) {
+              bool fail_io = false, bool recreated = false) {
     SignalMask signals;
     const auto& config = engine.config();
     Runtime record;
@@ -420,31 +484,43 @@ void run_ublk(Engine& engine, bool recoverable, bool detach_on_signal, bool reco
     auto initialized = ready.get_future();
     std::atomic<bool> done = false;
     std::atomic<int> queue_error = 0;
-    Context context {engine, {}, fail_io};
+    Context context(engine, fail_io);
     Session session(control, config);
     ublksrv_ctrl_set_priv_data(control.get(), &context);
-    if (recovering) check_result(ublksrv_ctrl_start_recovery(control.get()), "UBLK START_RECOVERY");
-    else check_result(ublksrv_ctrl_add_dev(control.get()), "UBLK ADD_DEV");
-    session.added = true;
-    session.runtime = recovering;
-    session.preserve_on_error = recovering;
-#ifdef GENBLOCK_RECOVERY_TEST_HOOKS
-    if (recovering && std::getenv("GENBLOCK_TEST_FAIL_RECOVERY"))
-        throw std::runtime_error("injected post-takeover recovery failure");
-#endif
+    if (!recovering) {
+        check_result(ublksrv_ctrl_add_dev(control.get()), "UBLK ADD_DEV");
+        session.added = true;
+    }
     check_result(ublksrv_ctrl_get_affinity(control.get()), "UBLK GET_AFFINITY");
     std::filesystem::create_directories(ublksrv_get_pid_dir());
-    session.dev = ublksrv_dev_init(control.get());
-    if (!session.dev) throw std::runtime_error("ublksrv_dev_init failed");
-
     auto params = device_params(config);
+    check_result(ublk_json_write_dev_info(control.get()), "prepare runtime JSON");
     check_result(ublk_json_write_params(control.get(), &params), "store parameters");
     if (!recovering) check_result(ublksrv_ctrl_set_params(control.get(), &params), "UBLK SET_PARAMS");
 
     session.worker = std::thread([&] {
-        const auto* queue = ublksrv_queue_init(session.dev, 0, nullptr);
-        if (!queue) {
-            ready.set_value(-EIO);
+        const ublksrv_queue* queue = nullptr;
+        try {
+            if (recovering) {
+                const int result = ublksrv_ctrl_start_recovery(control.get());
+                if (result == -EINVAL)
+                    throw std::runtime_error("stuck recovery: kernel refused START_RECOVERY (EINVAL); "
+                                             "interrupted queue setup requires operator action");
+                check_result(result, "UBLK START_RECOVERY");
+                session.added = true;
+                session.runtime = true;
+                session.preserve_on_error = true;
+#ifdef GENBLOCK_RECOVERY_TEST_HOOKS
+                if (std::getenv("GENBLOCK_TEST_FAIL_RECOVERY"))
+                    throw std::runtime_error("injected post-takeover recovery failure");
+#endif
+            }
+            session.dev = ublksrv_dev_init(control.get());
+            if (!session.dev) throw std::runtime_error("ublksrv_dev_init failed");
+            queue = ublksrv_queue_init(session.dev, 0, nullptr);
+            if (!queue) throw std::runtime_error("ublk queue initialization failed");
+        } catch (...) {
+            ready.set_exception(std::current_exception());
             done = true;
             return;
         }
@@ -492,7 +568,7 @@ void run_ublk(Engine& engine, bool recoverable, bool detach_on_signal, bool reco
         session.runtime = true;
         write_runtime(config, record);
     }
-    std::cout << "/dev/ublkb" << id << std::endl;
+    std::cout << (recreated ? "fresh " : "") << "/dev/ublkb" << id << std::endl;
 
     while (!done) {
         const timespec timeout {0, 200 * 1000 * 1000};
@@ -524,11 +600,13 @@ void start_ublk(Engine& engine, bool recoverable, bool detach_on_signal) {
     run_ublk(engine, recoverable, detach_on_signal, false);
 }
 
-void recover_ublk(Engine& engine, bool detach_on_signal, bool fail_io) {
-    run_ublk(engine, true, detach_on_signal, true, fail_io);
+void recover_ublk(Engine& engine, bool detach_on_signal, bool fail_io, bool restart_if_missing) {
+    const bool restart = restart_if_missing && discard_stale_runtime(engine.config());
+    run_ublk(engine, true, detach_on_signal, !restart, fail_io, restart);
 }
 
 void stop_waiting_ublk(Engine& engine) {
+    if (discard_stale_runtime(engine.config())) return;
     const auto record = read_runtime(engine.config());
     auto control = control_device(record.device_id);
     validate_runtime(engine.config(), record, control);

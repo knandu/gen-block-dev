@@ -7,21 +7,37 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
+var ignoredTerms atomic.Uint64
+
 func main() {
 	device := flag.String("device", "/dev/genblock", "disposable test block device")
 	hold := flag.Bool("hold", false, "keep reading with the same open device descriptor")
 	recovery := flag.Bool("recovery-workload", false, "checksummed write/verify workload with loopback test control")
+	restart := flag.Bool("restart-workload", false, "flushed append-only workload with an on-device reboot checkpoint")
+	ignoreTerm := flag.Bool("ignore-sigterm", false, "test shutdown grace expiry while checked I/O continues")
 	control := flag.String("workload-command", "", "send status, verify, expect-eio or pending-read to the workload")
 	flag.Parse()
 	if *control != "" {
 		workloadCommand(*control)
 		return
+	}
+	if *ignoreTerm {
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, syscall.SIGTERM)
+		go func() {
+			for range signals {
+				ignoredTerms.Add(1)
+				log.Print("ignoring SIGTERM; continuing checked writes until SIGKILL")
+			}
+		}()
 	}
 	fd, err := syscall.Open(*device, syscall.O_RDWR|syscall.O_DIRECT, 0)
 	if err != nil {
@@ -34,6 +50,10 @@ func main() {
 	}
 	if *recovery {
 		recoveryWorkload(fd, size)
+		return
+	}
+	if *restart {
+		restartWorkload(fd, size)
 		return
 	}
 	if size != 4<<50 {

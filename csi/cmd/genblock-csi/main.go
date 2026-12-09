@@ -26,6 +26,7 @@ func main() {
 	node := flag.String("node-id", os.Getenv("NODE_NAME"), "Kubernetes node name")
 	binary := flag.String("genblock", "/usr/local/bin/genblock", "genblock executable")
 	recoveryTimeout := flag.Duration("recovery-timeout", 60*time.Second, "time to recover a backend before serving EIO until unstage")
+	hostBus := flag.String("host-system-bus", "/run/dbus/system_bus_socket", "host system D-Bus socket for shutdown detection")
 	flag.Parse()
 	if *recoveryTimeout <= 0 {
 		log.Fatal("recovery-timeout must be positive")
@@ -86,19 +87,45 @@ func main() {
 	csi.RegisterIdentityServer(server, d)
 	csi.RegisterControllerServer(server, d)
 	csi.RegisterNodeServer(server, d)
-	if err := d.Start(ctx); err != nil {
+	if err := d.Start(context.Background()); err != nil {
 		log.Fatal(err)
 	}
-	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		if err := d.Shutdown(shutdown); err != nil {
-			log.Printf("backend detach: %v", err)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		<-ctx.Done()
+		detect, detectCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		nodeShutdown, err := driver.HostShuttingDown(detect, *hostBus)
+		detectCancel()
+		if err != nil {
+			log.Printf("host shutdown detection failed; preferring orderly stop over restart availability: %v", err)
+		}
+		if nodeShutdown {
+			log.Printf("node shutdown: allowing 5s for kubelet unpublish/unstage")
+			drain, drainCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			if err := d.Drain(drain); err != nil {
+				log.Printf("kubelet drain ended: %v; stopping remaining backends", err)
+			}
+			drainCancel()
+		} else {
+			log.Printf("plugin restart: detaching recoverable backends")
+		}
+		server.Stop()
+		shutdown, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer shutdownCancel()
+		if nodeShutdown {
+			err = d.ShutdownNode(shutdown)
+		} else {
+			err = d.Shutdown(shutdown)
+		}
+		if err != nil {
+			log.Printf("backend shutdown: %v", err)
 		}
 	}()
-	go func() { <-ctx.Done(); server.Stop() }()
 	log.Printf("%s %s serving CSI", driver.Name, driver.Version)
 	if err := server.Serve(listener); err != nil && ctx.Err() == nil {
-		log.Fatal(err)
+		log.Printf("CSI server stopped: %v", err)
+		cancel()
 	}
+	<-finished
 }

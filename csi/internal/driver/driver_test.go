@@ -72,6 +72,7 @@ type fakeProcess struct {
 }
 
 func (*fakeProcess) Device() string               { return "/dev/fake" }
+func (*fakeProcess) Recreated() bool              { return false }
 func (*fakeProcess) PID() int                     { return 123 }
 func (*fakeProcess) StartTime() string            { return "456" }
 func (p *fakeProcess) Alive() bool                { return !p.dead.Load() }
@@ -311,7 +312,7 @@ func TestStagePublishAndOrderlyTeardown(t *testing.T) {
 	}
 }
 
-func TestStageWaitsForStartupReconciliation(t *testing.T) {
+func TestStageReconcilesBeforeBackgroundScan(t *testing.T) {
 	d, b, mounts := fixture(t)
 	ctx := context.Background()
 	created, err := d.CreateVolume(ctx, createRequest("restart"))
@@ -329,9 +330,9 @@ func TestStageWaitsForStartupReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = restarted.NodeStageVolume(ctx, stage)
-	code(t, err, codes.Unavailable)
+	code(t, err, codes.OK)
 	if b.starts != 1 {
-		t.Fatal("restart seam must not be hidden by restaging")
+		t.Fatal("recovery bypassed the backend reconciliation path")
 	}
 }
 

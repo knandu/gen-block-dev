@@ -86,19 +86,29 @@ It never mounts, formats or repairs backing storage. Provision it separately;
 ### Process and plugin-pod recovery
 
 Every newly staged backend starts with `--recoverable --detach-on-signal`.
-Plugin shutdown detaches its children without deleting devices; an abrupt
-process/pod exit also leaves them waiting. Startup reconciles every staged
+An ordinary plugin restart detaches its children without deleting devices; an
+abrupt process/pod exit also leaves them waiting. Node shutdown instead drains
+and orderly stops the devices as described below. Startup reconciles every staged
 `.csi-state` record, and a supervisor recovers unexpected backend exits while
 the plugin runs. Reconciliation is independent per volume and does not block the
 CSI listener. Concurrent lifecycle RPCs return ABORTED; unavailable backends
 return UNAVAILABLE while waiting for reconciliation.
 
-Recovery uses `genblock recover --volume DIR`, taking the engine lock and
-verifying UUID, boot/device incarnation, recorded server PID, flags and all
-device parameters. The recovered path/device number must also match CSI state.
-The driver never signals an inherited PID or replaces an unknown/reused device.
-Verification failures persist a per-volume error; NodeStage/NodePublish fail
-clearly rather than starting a fresh device.
+Reconciliation uses `genblock recover --volume DIR --restart-if-missing`, taking
+the engine lock and verifying the volume UUID and parameters before changing a
+runtime record. A waiting device from this boot is recovered only after the
+existing server-PID, flags, parameters and disk-incarnation checks pass.
+If the allocation is missing, belongs to an earlier boot, or its ID has been
+reused (different kernel `diskseq`), genblock discards only the stale volume's
+runtime record and asks the kernel to allocate a **fresh** device. It never
+adopts, signals or deletes the allocation now using the old ID. Kernel devices
+do not survive a reboot; backing volume directories do.
+
+Both the startup scan and an idempotent NodeStage call reconcile saved state.
+The new device path/number replaces stale CSI hints; unmounted publication
+entries are pruned so a new pod can publish. Replacing a device underneath an
+existing publication is refused. UUID/parameter corruption and other ownership
+verification failures remain errors rather than permission to adopt a device.
 
 `--recovery-timeout=60s` bounds normal recovery attempts from their launch in a
 running plugin (startup reconciliation or supervision). To configure it, add
@@ -126,11 +136,95 @@ Limits:
   rather than deleting it, but the plugin cannot attach even an EIO server in
   this state. Operator action is required; the timeout is not a kernel-level
   guarantee against every interrupted recovery-setup failure.
-- Recovery covers process and pod restarts, **not node reboot or power loss**.
-  Devices originally created without recovery cannot be adopted.
+- User recovery covers process and pod restarts. An **orderly node reboot**
+  uses a fresh device from the same directory, not recovery of a vanished
+  kernel allocation. Only writes acknowledged **and flushed** before the reboot
+  are covered by the reboot test. Hard power-off/unflushed-data guarantees and
+  multi-node operation are out of scope. Non-recoverable devices cannot be adopted.
 - REISSUE can replay an operation already applied before its reply. It does not
   provide atomic writes, application crash consistency or multi-writer ordering.
 - Timings from nested virtualization are relative, not performance claims.
+
+### Graceful node shutdown
+
+**Required:** enable kubelet graceful node shutdown before relying on orderly
+reboots with staged recoverable volumes. The example uses
+`shutdownGracePeriod: 150s` and `shutdownGracePeriodCriticalPods: 60s`; see
+[the k3s configuration](../docs/dev-cluster.md#graceful-node-shutdown).
+This gives ordinary applications up to 90 seconds before critical pods.
+The DaemonSet has `priorityClassName: system-node-critical` and a 45-second
+termination grace period, fitting inside the final 60-second critical window.
+
+On SIGTERM the plugin queries the **host** system bus: logind's
+`PreparingForShutdown` and systemd's `SystemState`. Only a successful negative
+shutdown query with a running/degraded host selects restart detach. Shutdown,
+unavailable detection, or an ambiguous host state selects orderly stop.
+The socket is mounted from `/run/dbus/system_bus_socket`; a read-only socket
+mount does not itself restrict D-Bus methods. The plugin only queries properties.
+No host command or LVM configuration is changed by the plugin.
+
+During node shutdown it refuses new stages/publications, keeps the CSI listener
+and backends serving for up to five seconds so kubelet can unpublish/unstage,
+then orderly stops all remaining owned servers. It also stops identity-verified
+waiting allocations recorded in `.csi-state`, never guessed kernel IDs.
+Backend stops run concurrently within a 30-second budget, after at most two
+seconds for detection. A missing runtime after orderly stop is staged fresh
+under the volume lock on the next boot. Remaining CSI hints are reconciled then.
+
+Failing closed trades pod-restart availability for node-shutdown safety:
+if the host bus is unavailable during an ordinary pod restart, devices are
+deleted rather than detached. Applications still holding those devices can
+receive **I/O errors or successful EOF**, including short reads; they must close
+and reopen the device through a new stage/publication. Do not treat this as
+transparent recovery. **An abrupt plugin kill during node shutdown can still
+leave recoverable I/O waiting indefinitely and hang shutdown.** Kubelet's
+graceful ordering is required; priority alone is not sufficient. Hard power loss
+and multi-node operation remain out of scope.
+
+LVM filtering of `/dev/ublkb*` is recommended node hygiene, **not the shutdown
+fix**: other readers can also block on an unserved recoverable device.
+An operator can add a reject rule such as `"r|^/dev/ublkb[0-9]+$|"` to the
+appropriate LVM device filter, preserving existing rules and validating it for
+that node's LVM version/device-file configuration. This project never edits
+`lvm.conf` automatically.
+
+### Interrupted recovery and operator action
+
+The Ubuntu 6.8 source explains the early-setup boundary:
+[`drivers/block/ublk_drv.c`](https://git.launchpad.net/~ubuntu-kernel/ubuntu/+source/linux/+git/noble/tree/drivers/block/ublk_drv.c?h=Ubuntu-6.8.0-147.147)
+lines **2824-2831** return EINVAL when `nr_queues_ready` is zero.
+START_RECOVERY resets that counter at **2851-2857**; it is incremented only when
+all queue FETCH requests are ready at **1775-1786**. An exit between takeover
+and queue readiness therefore leaves the next START_RECOVERY refused. This is
+a **kernel rule**, not a genblock identity policy. Opening the character device
+before START_RECOVERY is not an alternative: **1426-1434** set UB_STATE_OPEN on
+open and **2845-2848** refuse takeover while it is open. The old process's mmap
+owner is also reset only at **2853-2854**.
+
+The plugin persists `recovery_condition: StuckRecovery`, returns
+FailedPrecondition from Stage/Publish, and exposes CSI NodeGetVolumeHealth
+INACCESSIBLE with reason `StuckRecovery`. It does not retry an impossible EIO
+attachment or report a successful stage. Consumers must query the advertised
+GET_VOLUME_HEALTH capability; no Kubernetes health-monitor sidecar is installed
+by this example.
+
+Genblock now opens/checks the volume, allocates the I/O buffers, creates the
+worker thread, prepares JSON and checks affinity/run-directory setup before
+START_RECOVERY. libublksrv v1.9's device initialization (character-device/PID-file
+open and target setup) and queue initialization (mmap, io_uring and internal
+allocations) remain after takeover: its public API does not separate those
+steps. The window is reduced, **not eliminated**.
+
+To clear a confirmed stuck allocation, prevent application restarts, identify
+the exact volume, then use `genblock stop --volume DIR`. That operation validates
+the runtime UUID/boot/diskseq/PID/parameters before STOP/DEL. Pending I/O fails
+with EIO; **later reads on held descriptors can return successful EOF**.
+This is destructive device removal, not safe
+fail-mode recovery. Stop/recreate the application so it closes those descriptors;
+let kubelet unpublish and unstage (clearing CSI's terminal error), then stage
+again to obtain a fresh device. Do not edit records or delete an ID that now
+belongs to another allocation. The backing data is retained, but application
+recovery/consistency after unacknowledged writes is the operator's responsibility.
 
 ### Startup failure cleanup and remaining leak boundary
 
@@ -220,6 +314,9 @@ sudo env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" python3 csi/tests/sanity.py \
 Run on an otherwise idle disposable lab. Sanity uses the real backing mount and
 ublk; inspect its logs/inventory before retrying a failed run. It does not erase
 leftover volumes automatically on failure.
+Stop any cluster plugin using the same backing/state directory before running
+the standalone driver, and restore it afterwards: two independent supervisors
+must not reconcile the same state concurrently.
 
 Deploy after the pinned sidecar pulls in the environment guide:
 
@@ -252,6 +349,28 @@ It deletes the plugin pod twenty times, kills one backend, exercises kubelet
 stage/publish retries, then blocks recovery until a 3 s test limit expires.
 It checks pending and subsequent EIO, sticky fail mode and clean unstage.
 The test restores the original DaemonSet image/args and deletes its own namespace.
+
+`csi/tests/node_restart.py` is a separate, opt-in phased single-node test.
+Build `csi/tests/restart-client` and `blockcheck`, plus the privileged CMake test
+adapter. Supply `--context RESULTS/reboot.json --driver BUILD/genblock-csi
+--genblock BUILD/genblock --test-genblock BUILD/recovery_test_driver
+--blockcheck BUILD/blockcheck --probe BUILD/ublk_probe --client BUILD/restart-client`
+to each phase. Run `prepare`, perform an approved **orderly reboot**, then run
+`verify`. For the idle staged-device case, run `idle-prepare`, reboot, then
+`idle-verify`. For an application that continues writing after SIGTERM, run
+`ignore-prepare`, reboot, then `verify`; the durable checkpoint records that the
+previous process received the signal. The workload Deployment recreates the
+consumer after kubelet marks the old pod shut down.
+Run `identity-prepare`, reboot orderly again, then `identity-verify`
+(the plugin is held until an owned unrelated device occupies the old ID).
+This fixture preserves the actual stale records but unstages before reboot,
+so it does not depend on intentionally leaving an unserved device at shutdown.
+Finish with `backing`, `stuck`, and `cleanup`. The app's append-only, checksummed
+4 KiB workload flushes data before atomically sized checkpoint writes and another
+flush; after reboot it verifies every checkpointed block before continuing.
+This tests neither hard power-off nor atomic-write guarantees. Preserve the
+context ownership manifest across reboots; cleanup restores the original
+DaemonSet and removes the three test image tags.
 
 The class is non-default; local-path stays default. The DaemonSet is privileged
 and mounts /dev, kubelet (Bidirectional propagation), backing storage, CSI sockets

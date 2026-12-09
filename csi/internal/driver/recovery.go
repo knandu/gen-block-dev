@@ -83,7 +83,7 @@ func (d *Driver) scan(ctx context.Context) {
 
 func permanentRecoveryError(err error) bool {
 	for _, text := range []string{"mismatch", "another boot", "corrupt", "invalid recovery",
-		"not created with", "open recovery runtime record"} {
+		"not created with", "open recovery runtime record", "stuck recovery"} {
 		if strings.Contains(err.Error(), text) {
 			return true
 		}
@@ -95,6 +95,18 @@ func (d *Driver) recoverVolume(ctx context.Context, state *State) {
 	if ctx.Err() != nil {
 		return
 	}
+	if err := d.Check(); err != nil {
+		return
+	}
+	if state.BootID != "" && state.BootID != d.bootID {
+		// A terminal error belongs to the old kernel allocation, not to the
+		// intact directory. genblock still verifies the runtime before restart.
+		state.Error, state.Condition = "", ""
+		state.BootID = d.bootID
+	}
+	if state.Condition == "StuckRecovery" {
+		return
+	}
 	started := time.Now()
 	recoverCtx, cancel := context.WithTimeout(ctx, d.config.RecoveryTimeout)
 	defer cancel()
@@ -104,6 +116,9 @@ func (d *Driver) recoverVolume(ctx context.Context, state *State) {
 			if _, err := d.nodeVolume(recoverCtx, state.ID); err != nil {
 				last = err
 				break
+			}
+			if err := d.Check(); err != nil {
+				return
 			}
 			process, err := d.backend.Recover(recoverCtx, d.volume(state.ID), false)
 			if err == nil {
@@ -127,6 +142,10 @@ func (d *Driver) recoverVolume(ctx context.Context, state *State) {
 			return
 		}
 		state.Error = fmt.Sprintf("recovery failed: %v", last)
+		state.Condition = "RecoveryFailed"
+		if last != nil && strings.Contains(last.Error(), "stuck recovery") {
+			state.Condition = "StuckRecovery"
+		}
 		if recoverCtx.Err() != nil {
 			state.Error = fmt.Sprintf("recovery time limit %s exceeded: %v", d.config.RecoveryTimeout, last)
 		}
@@ -134,8 +153,9 @@ func (d *Driver) recoverVolume(ctx context.Context, state *State) {
 			log.Printf("persist recovery failure %s: %v", state.ID, err)
 			return
 		}
+		log.Printf("volume condition abnormal=true volume=%s reason=%s message=%s", state.ID, state.Condition, state.Error)
 	}
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || state.Condition == "StuckRecovery" || d.Check() != nil {
 		return
 	}
 	// Failed volumes remain failed across restarts. The same strict genblock
@@ -155,10 +175,26 @@ func (d *Driver) recoverVolume(ctx context.Context, state *State) {
 
 func (d *Driver) adopt(state *State, process Process) error {
 	device, err := d.mounts.Device(process.Device())
-	if err == nil && (process.Device() != state.Device || device != state.DeviceID) {
-		err = errors.New("recovered device does not match staged device")
+	// Reconciliation may allocate a fresh device after a reboot, including
+	// when another volume now occupies the old ID. genblock is the authority
+	// for runtime/UUID/boot/diskseq identity; a saved dev_t is only a hint.
+	for path := range state.Publications {
+		if err != nil {
+			break
+		}
+		var mounted bool
+		var mountedDevice uint64
+		mounted, mountedDevice, _, err = d.mounts.Mounted(path)
+		if err == nil && mounted && (process.Recreated() || mountedDevice != device || process.Device() != state.Device || device != state.DeviceID) {
+			err = errors.New("cannot replace a device with an existing publication; unpublish first")
+		}
+		if err == nil && !mounted {
+			delete(state.Publications, path)
+		}
 	}
 	if err == nil {
+		state.BootID = d.bootID
+		state.Device, state.DeviceID = process.Device(), device
 		state.PID, state.StartTime = process.PID(), process.StartTime()
 		err = d.saveState(state)
 	}
@@ -173,6 +209,14 @@ func (d *Driver) adopt(state *State, process Process) error {
 }
 
 func (d *Driver) Shutdown(ctx context.Context) error {
+	return d.shutdown(ctx, false)
+}
+
+func (d *Driver) ShutdownNode(ctx context.Context) error {
+	return d.shutdown(ctx, true)
+}
+
+func (d *Driver) shutdown(ctx context.Context, nodeShutdown bool) error {
 	d.mu.Lock()
 	d.stopping = true
 	cancel, done := d.cancel, d.monitorDone
@@ -184,14 +228,54 @@ func (d *Driver) Shutdown(ctx context.Context) error {
 	d.recoveries.Wait()
 	d.active.Wait()
 	d.mu.Lock()
-	processes := make([]Process, 0, len(d.processes))
-	for _, process := range d.processes {
-		processes = append(processes, process)
+	processes := make(map[string]Process, len(d.processes))
+	for id, process := range d.processes {
+		processes[id] = process
 	}
 	d.mu.Unlock()
 	var result error
-	for _, process := range processes {
-		result = errors.Join(result, process.Detach(ctx))
+	if !nodeShutdown {
+		for _, process := range processes {
+			result = errors.Join(result, process.Detach(ctx))
+		}
+		return result
+	}
+	// Include failed/waiting volumes with no running child. Never enumerate
+	// kernel IDs: stop --volume applies the runtime identity checks.
+	if err := d.Check(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(d.stateRoot())
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		id := strings.TrimSuffix(entry.Name(), ".json")
+		if uuidPattern.MatchString(id) && entry.Name() == id+".json" {
+			if _, found := processes[id]; !found {
+				processes[id] = nil
+			}
+		}
+	}
+	results := make(chan error, len(processes))
+	for id, process := range processes {
+		go func() {
+			var err error
+			if process != nil && process.Alive() {
+				err = process.Stop(ctx)
+			} else {
+				err = d.stopWaiting(ctx, id)
+			}
+			if err != nil {
+				err = fmt.Errorf("shutdown volume %s: %w", id, err)
+			} else {
+				log.Printf("node shutdown orderly stopped volume %s", id)
+			}
+			results <- err
+		}()
+	}
+	for range processes {
+		result = errors.Join(result, <-results)
 	}
 	return result
 }

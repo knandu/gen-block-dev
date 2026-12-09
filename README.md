@@ -29,7 +29,8 @@ not a claim of runtime testing on every release.
 **Kubernetes experiment:** the [node-local block CSI driver](csi/README.md)
 exposes self-contained volumes as Block PVCs. See the [single-node k3s lab
 setup](docs/dev-cluster.md). New stages enable process/pod recovery, including
-an EIO-only server on recovery timeout; see the CSI recovery limits.
+an EIO-only server on recovery timeout. After an orderly node reboot, CSI can
+stage fresh devices from intact volume directories; see the CSI recovery limits.
 
 ## Known issue: orderly node reboot
 
@@ -871,6 +872,14 @@ an allocation requiring operator inspection/cleanup; recovery never guesses its
 identity. Recovery timings come from a nested-virtualization environment, not
 performance claims. An additional early recovery-setup crash boundary can
 require operator action on the tested kernel; see the [CSI limits](csi/README.md#process-and-plugin-pod-recovery).
+
+`recover --volume DIR --restart-if-missing` additionally reconciles stale runtime
+records under the volume lock. After validating the UUID/volume parameters, a
+missing allocation, a record from an earlier boot, or a reused device ID permits
+discarding the stale record and starting a fresh device. The foreign allocation
+is never adopted or deleted. Plain `recover` remains strict and never does this.
+This is not recovery of a kernel device across reboot, and makes no power-loss
+or unflushed-data guarantee.
 
 The privileged `ublk_recovery` CTest uses a separate, non-installed adapter with
 post-apply/pre-ack failure gates. It verifies checksummed 4 KiB blocks, pending
